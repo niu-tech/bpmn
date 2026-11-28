@@ -1,4 +1,4 @@
-"""O trabalho, do fork até aqui — peça para acompanhar a apresentação ao orientador.
+"""A ENTREGA do primeiro momento ao orientador: o que foi feito, o endereço e o roteiro de teste.
 
 Diferente dos outros dois: o `relatorio-rodada.py` conta uma rodada e o `checkpoint-tcc.py` é o
 retrato de hoje para decidir o que vem. Este é para alguém de FORA ler enquanto vê o sistema
@@ -16,11 +16,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.lib import colors
-from reportlab.platypus import (ListFlowable, ListItem, Paragraph, SimpleDocTemplate, Spacer,
-                                Table, TableStyle)
+from reportlab.platypus import (ListFlowable, ListItem, PageBreak, Paragraph,
+                                SimpleDocTemplate, Spacer, Table, TableStyle)
 
 RAIZ = Path(__file__).resolve().parent.parent
-OUT = RAIZ / "artifacts" / "resumo-para-banca.pdf"
+OUT = RAIZ / "artifacts" / "tutor-bpmn-entrega-1.pdf"
 
 # --------------------------------------------------------------------------- números, da prova
 #
@@ -70,6 +70,8 @@ P = ParagraphStyle("P", parent=base["Normal"], fontName="Helvetica", fontSize=9.
                    spaceAfter=5)
 CITA = ParagraphStyle("CITA", parent=P, leftIndent=10, textColor="#333333",
                       spaceBefore=3, spaceAfter=6, fontName="Helvetica-Oblique")
+H3 = ParagraphStyle("H3", parent=base["Heading3"], fontName="Helvetica-Bold", fontSize=10.5,
+                    leading=13, textColor="#333333", spaceBefore=9, spaceAfter=4)
 LI = ParagraphStyle("LI", parent=P, spaceAfter=3)
 CEL = ParagraphStyle("CEL", parent=base["Normal"], fontName="Helvetica", fontSize=9, leading=11.5)
 CELB = ParagraphStyle("CELB", parent=CEL, fontName="Helvetica-Bold")
@@ -78,6 +80,12 @@ CELB = ParagraphStyle("CELB", parent=CEL, fontName="Helvetica-Bold")
 def bullets(items):
     return ListFlowable([ListItem(Paragraph(t, LI), leftIndent=10) for t in items],
                         bulletType="bullet", start="•", leftIndent=12, bulletFontSize=7)
+
+
+def passos(items):
+    """Lista NUMERADA — num roteiro de teste a ordem é a informação, e bolinha não a mostra."""
+    return ListFlowable([ListItem(Paragraph(t, LI), leftIndent=14) for t in items],
+                        bulletType="1", start="1", leftIndent=16, bulletFontSize=9)
 
 
 def tabela(linhas, larguras):
@@ -96,9 +104,34 @@ def tabela(linhas, larguras):
 
 story = [
     Paragraph("Tutor BPMN — um agente de ensino dentro do modelador", H1),
-    Paragraph("Do ponto em que o projeto estava — um modelador com simulação em lote — até um "
-              "assistente que conversa por voz e por escrito, lê o diagrama aberto, desenha nele "
-              "e cita a fonte do que ensina", SUB),
+    Paragraph("Entrega do primeiro momento · 28 de novembro de 2026 · do ponto em que o "
+              "projeto estava — um modelador com simulação em lote — até um assistente que "
+              "conversa por voz e por escrito, lê o diagrama aberto, desenha nele e cita a fonte "
+              "do que ensina", SUB),
+
+    Paragraph("Onde abrir, e o que é preciso ter", H2),
+    Paragraph(
+        "Está no ar em <b><font face='Courier'>https://niu-tech.github.io/bpmn/</font></b>, com "
+        "duas páginas:", P),
+    tabela([
+        ["Página", "O que é", "Precisa de quê"],
+        ["<font face='Courier'>/</font>", "o modelador BPMN, com o tutor dentro",
+         "nada para desenhar; <b>a sua própria chave</b> do Google AI Studio para conversar com o "
+         "tutor"],
+        ["<font face='Courier'>/viewer.html</font>",
+         "visualização + a simulação em lote, com mapa de calor e exportação",
+         "nada"],
+    ], [3.3 * cm, 5.9 * cm, 7.2 * cm]),
+    Paragraph(
+        "O endereço é provisório (GitHub Pages), enquanto não há domínio. <b>O sistema inteiro é "
+        "um site estático</b>: não há servidor nosso, banco nem conta, e é isso que o torna "
+        "reproduzível por quem for avaliá-lo — basta abrir o endereço.", P),
+    Paragraph(
+        "<b>Sobre a chave:</b> o tutor fala com o Gemini, e cada visitante informa a sua própria "
+        "credencial — o trabalho não embute nenhuma. Pegar a sua leva um minuto em "
+        "<font face='Courier'>aistudio.google.com/apikey</font> (gratuita), e ela <b>fica só na "
+        "aba</b>: não é gravada em lugar nenhum e morre quando a aba fecha. O passo a passo está "
+        "no <b>roteiro de teste</b>, mais adiante neste documento.", P),
 
     Paragraph("De onde o trabalho partiu", H2),
     Paragraph(
@@ -228,26 +261,77 @@ story = [
         "diferença entre recusar por teimosia e recusar com prova: a decisão final continua de "
         "quem orienta o trabalho, e ela volta a estar disponível a qualquer momento.", P),
 
-    Paragraph("O que dá para demonstrar ao vivo, em poucos minutos", H2),
-    bullets([
-        "<b>Abrir pela primeira vez</b> — a tela pergunta o que a pessoa quer fazer, e a barra que "
-        "aparece depois já sugere a primeira pergunta; clicando num elemento do desenho, a "
-        "sugestão passa a ser sobre ele.",
-        "<b>“O que é um gateway exclusivo?”</b> — a resposta vem com a referência do acervo; "
-        "perguntando algo fora dele, o agente diz que não está no material e separa o que é "
-        "conhecimento geral.",
-        "<b>“Põe uma tarefa X entre o início e a próxima.”</b> — o elemento entra no meio do "
-        "fluxo, as setas são refeitas e nada fica sobreposto.",
-        "<b>Clicar num elemento e perguntar “e esse aqui?”</b> — a resposta é sobre o elemento "
-        "selecionado, porque a seleção viaja junto com a pergunta.",
-        "<b>Descrever um processo inteiro de uma vez</b> — “num pool novo chamado Suporte: o "
-        "chamado chega, o atendente analisa, e então uma decisão se os componentes são "
-        "suficientes; se sim…, se não…” — e o pool, a sequência e a decisão com os <b>dois</b> "
-        "caminhos rotulados aparecem em poucos segundos, sem o aluno nomear ferramenta nenhuma.",
-        "<b>“Apaga essa tarefa.”</b> — o agente pergunta antes, e só remove depois da resposta.",
-        "<b>Ficar em silêncio dois minutos e voltar a perguntar</b> — a conversa continua de onde "
-        "parou, mesmo tendo o servidor encerrado a sessão nesse intervalo.",
+    PageBreak(),
+
+    Paragraph("Roteiro de teste — o que o senhor pode conferir sozinho", H2),
+    Paragraph(
+        "Cada passo diz <b>o que fazer</b> e <b>o que deve acontecer</b>, para que uma diferença "
+        "entre os dois seja um achado, e não uma dúvida. A primeira parte não precisa de "
+        "credencial nenhuma.", P),
+
+    Paragraph("Parte 1 — sem precisar de nada (2 minutos)", H3),
+    passos([
+        "Abra <font face='Courier'>niu-tech.github.io/bpmn/</font>. <i>A tela pergunta o que o "
+        "senhor quer fazer, com três caminhos: descrever um processo, ver um exemplo ou começar "
+        "do zero.</i>",
+        "Escolha <b>“Ver um exemplo”</b> e desenhe à mão: arraste uma tarefa, ligue-a, "
+        "renomeie-a, dê <font face='Courier'>Ctrl+Z</font>. <i>É o modelador bpmn-js completo, "
+        "com salvamento automático no próprio navegador.</i>",
+        "Abra <font face='Courier'>niu-tech.github.io/bpmn/viewer.html</font>. <i>O mesmo "
+        "diagrama, em modo de leitura, com o painel “Viewer + Batch Simulation” no canto.</i>",
+        "Salve este arquivo de cenário no computador — "
+        "<font face='Courier'>niu-tech.github.io/bpmn/simulations/pizza-collaboration.sim.json</font>"
+        " — clique em <b>Run (JSON)</b> e escolha-o. <i>A simulação roda em lote e o diagrama "
+        "ganha o mapa de calor: cada elemento colorido pelo que passou por ele. "
+        "<b>Export CSV</b> baixa eventos, resumo e caminhos.</i>",
     ]),
+
+    Paragraph("Parte 2 — ligando o tutor (1 minuto para a chave)", H3),
+    passos([
+        "Em <font face='Courier'>aistudio.google.com/apikey</font>, entre com uma conta Google e "
+        "crie uma chave (gratuita). <i>O tutor não embute chave nenhuma: cada visitante usa a "
+        "sua, e ela fica só na aba — não é gravada em lugar nenhum.</i>",
+        "Volte ao modelador, abra o painel do tutor pelo botão no canto, <b>cole a chave</b>, "
+        "marque o aviso sobre ela e clique em <b>Começar</b>. <i>O painel passa a dizer "
+        "“pronto”, e o botão vira “Encerrar”.</i>",
+    ]),
+
+    Paragraph("Parte 3 — os casos de uso, um por um", H3),
+    passos([
+        "Escreva <b>“o que é um gateway exclusivo?”</b> e envie. <i>A resposta vem com a "
+        "<b>referência do acervo</b> — e o aplicativo confere a citação antes de ela aparecer: "
+        "fonte que nenhuma consulta serviu é marcada como não conferida, em vez de passar por "
+        "verdadeira.</i>",
+        "Pergunte algo que não está no material, por exemplo <b>“o que diz a norma sobre "
+        "subprocessos de evento?”</b>. <i>O agente diz o tamanho do próprio acervo e separa o "
+        "que é conhecimento geral do modelo — em vez de afirmar o que a norma inteira diz.</i>",
+        "<b>Descreva um processo inteiro de uma vez</b>: “num pool novo chamado Suporte: o "
+        "chamado chega, o atendente analisa o chamado, e então uma decisão se os componentes são "
+        "suficientes; se sim, montar a base e entregar para o dev, e aí termina; se não, gerar o "
+        "resultado e entregar ao cliente, e aí termina também”. <i>O pool, a sequência e a "
+        "decisão com os <b>dois</b> caminhos rotulados aparecem em poucos segundos, sem o aluno "
+        "nomear ferramenta nenhuma — e a tela conta o que está sendo desenhado enquanto isso.</i>",
+        "Peça <b>“põe uma tarefa Conferir pagamento entre o início e a próxima”</b>. <i>O "
+        "elemento entra no meio do fluxo, as setas são refeitas e nada fica sobreposto. Um "
+        "<font face='Courier'>Ctrl+Z</font> desfaz, porque a escrita passa pela pilha de "
+        "comandos do próprio modelador.</i>",
+        "<b>Clique num elemento</b> do desenho e pergunte <b>“e esse aqui?”</b>. <i>A resposta é "
+        "sobre o elemento selecionado: a seleção viaja junto com a pergunta.</i>",
+        "Peça <b>“apaga essa tarefa”</b>. <i>O agente <b>pergunta antes</b> e só remove depois da "
+        "sua resposta. O mesmo vale para “quero começar do zero”, que oferece baixar o desenho "
+        "antes de limpar a tela.</i>",
+        "Clique no <b>microfone</b>, ao lado de “Enviar”, e <b>fale</b> um desses pedidos. "
+        "<i>É a mesma conversa, por voz: ele responde falando, desenha enquanto fala, e a "
+        "legenda na tela passa pela mesma conferência de citação do texto.</i>",
+        "Fique <b>dois minutos em silêncio</b> e volte a perguntar. <i>A conversa continua de "
+        "onde parou, mesmo tendo o servidor encerrado a sessão nesse intervalo.</i>",
+    ]),
+    Paragraph(
+        "Se algo responder diferente do que está escrito acima, é exatamente o retorno mais útil "
+        "para o trabalho: cada um desses passos é também um portão automatizado, e uma diferença "
+        "entre o roteiro e a tela aponta ou um defeito ou um portão frouxo.", P),
+
+    PageBreak(),
 
     Paragraph("Os limites, ditos antes de alguém perguntar", H2),
     bullets([
