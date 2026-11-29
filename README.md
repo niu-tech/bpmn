@@ -1,5 +1,7 @@
 # bpmn — modelador, viewer com simulação e ajudante BPMN
 
+*[Read in English](README.en.md)*
+
 **No ar:** <https://niu-tech.github.io/bpmn/> — modelador em `/`, viewer com simulação em
 `/viewer.html`. URL provisória, enquanto não há domínio.
 
@@ -102,7 +104,7 @@ sintética pt-BR entrando pelo caminho real do microfone.
 Veredito de release item a item:
 [`release-checklist.md`](openspec/changes/add-bpmn-public-live-assistant-mvp/release-checklist.md).
 
-Onde vive: **`niu-tech/bpmn`**, privado, branch default `main`.
+Onde vive: **`niu-tech/bpmn`**, público, branch default `main`.
 
 Dois endereços, de propósitos diferentes:
 
