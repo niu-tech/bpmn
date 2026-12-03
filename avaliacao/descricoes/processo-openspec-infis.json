@@ -1,0 +1,42 @@
+{
+  "nome": "processo-openspec-infis",
+  "sobre": "O processo que o time segue para trabalhar com OpenSpec e documentação passiva, descrito como uma pessoa falaria, em quatro turnos. É o caso de teste da descrição livre: três raias, quatro decisões, dois laços de volta.",
+  "turnos": [
+    "Quero desenhar do zero o processo que o nosso time vai seguir para trabalhar com OpenSpec e documentação. Cria um pool chamado Time INFIS com três raias: Pessoa do time, Claude e Tech lead.",
+    "Começa assim: a pessoa começa a trabalhar num projeto. Aí o Claude confere o estado das specs do projeto na base. Depois tem uma decisão: o projeto já está na base? Se não, o Claude cadastra o projeto na base e segue. Se sim, segue direto. Aí vem outra decisão: é uma mudança nova? Se for nova, a pessoa abre a OpenSpec no repositório e o Claude acrescenta a spec na base. Se não for nova, a pessoa só retoma a spec que já está aberta.",
+    "Depois disso, nos dois casos, a pessoa implementa as tarefas da spec. A cada entrega o Claude registra o andamento na base, sem ninguém pedir. Aí pergunta: todas as tarefas foram concluídas? Se não, volta para implementar. Se sim, a pessoa valida a spec e abre o PR, e depois lança no Azure Boards com o link da spec.",
+    "Por último, o tech lead revisa a entrega. Foi aceita? Se não, a pessoa ajusta o que foi pedido e volta para a revisão. Se sim, o Claude arquiva a spec e registra o fechamento na base, e o processo termina com a mudança documentada."
+  ],
+  "esperado": {
+    "raias": [
+      "Pessoa",
+      "Claude",
+      "Tech lead"
+    ],
+    "inicios": 1,
+    "fins": 1,
+    "decisoes": 4,
+    "tarefasMin": 11,
+    "tarefasMax": 14,
+    "raiaDe": {
+      "Pessoa": [
+        "Abrir OpenSpec",
+        "Retomar",
+        "Implementar",
+        "Validar",
+        "Azure Boards",
+        "Ajustar"
+      ],
+      "Claude": [
+        "Conferir estado",
+        "Cadastrar",
+        "Acrescentar",
+        "Registrar andamento",
+        "Arquivar"
+      ],
+      "Tech lead": [
+        "Revisar"
+      ]
+    }
+  }
+}

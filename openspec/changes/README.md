@@ -13,6 +13,7 @@ ideia).
 
 | Change | Caixas abertas | O que são |
 |---|---|---|
+| `draw-the-process-as-it-was-described` | 16 (4/20) | **aberta em 2026-12-03**, por uma descrição livre de processo com três raias e quatro decisões: a lógica saiu certa e o desenho, não — **29 defeitos** em quatro famílias (raia errada, tarefa de enchimento, volta por cima da ida, rótulo cortado). Bloco 1 feito: o instrumento `tools/montar-por-descricao.mjs`, que conversa em turnos e julga o desenho. Faltam a raia por passo, o caminho que não cria elemento, a rota da volta e a prova final |
 | `give-bpmn-assistant-an-agent-harness` | 9 | as seções de ensino do tutor (8.1–8.5, o portão F8) e a bateria da fase; a **pedagogia foi estacionada pelo dono** para elaborar com o orientador (ver `roadmap.md` §F8b). O teto do `clientContent` saiu da lista em 2026-11-16: medido, sem teto até 512 KB |
 | `add-bpmn-public-live-assistant-mvp` | 6 | publicação definitiva (domínio, ambiente `production`, o gate do dono), MCP e memória durável — as duas últimas **estacionadas por ele**, de propósito |
 | `add-bpmn-norm-knowledge-base` | 1 | a 6.3 **ao vivo**: induzir o modelo a citar chave inexistente. Está provada no gerente, que é onde a troca por `[fonte não conferida]` acontece; ao vivo gastaria sessão para medir o que o nosso código decide sozinho |
