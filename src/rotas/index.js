@@ -104,13 +104,19 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
     if (!r || !w || w.length < 2 || !/Gateway$/.test(seta.source?.type ?? '')) return;
     // Dos dois lados da linha, logo depois do começo do trecho: primeiro o trecho que sai do
     // gateway, depois o seguinte (a seta que dobra cedo não deixa lugar no primeiro).
-    const lugaresNo = (a, b) => {
+    // ⚠ E mais adiante no mesmo trecho: a seta que sai pelo vértice de baixo e corre rente à base
+    // do losango não deixa lugar livre a 10 px, e a reserva punha o "Não" em cima dele (04/12).
+    const lugaresNo = (a, b, d) => {
       const sx = Math.sign(b.x - a.x) || 1; const sy = Math.sign(b.y - a.y) || 1;
       return a.x === b.x
-        ? [a.x + FOLGA, a.x - FOLGA - r.width].map((x) => ({ x, y: sy > 0 ? a.y + FOLGA : a.y - FOLGA - r.height }))
-        : [a.y - FOLGA - r.height, a.y + FOLGA].map((y) => ({ x: sx > 0 ? a.x + FOLGA : a.x - FOLGA - r.width, y }));
+        ? [a.x + FOLGA, a.x - FOLGA - r.width].map((x) => ({ x, y: sy > 0 ? a.y + d : a.y - d - r.height }))
+        : [a.y - FOLGA - r.height, a.y + FOLGA].map((y) => ({ x: sx > 0 ? a.x + d : a.x - d - r.width, y }));
     };
-    const lugares = [...lugaresNo(w[0], w[1]), ...(w.length > 2 ? lugaresNo(w[1], w[2]) : [])];
+    const trecho = (a, b) => [FOLGA, FOLGA + 25, FOLGA + 50]
+      .filter((d) => d + 20 < Math.abs(b.x - a.x) + Math.abs(b.y - a.y))
+      .flatMap((d) => lugaresNo(a, b, d));
+    const lugares = [...trecho(w[0], w[1]), ...(w.length > 2 ? trecho(w[1], w[2]) : [])];
+    if (!lugares.length) lugares.push(...lugaresNo(w[0], w[1], FOLGA));
     const caixas = lugares.map((p) => ({ ...p, width: r.width, height: r.height }));
     const alvo = caixas.find((c) => livre(c, r, seta)) ?? caixas[0];
     const dx = Math.round(alvo.x - r.x); const dy = Math.round(alvo.y - r.y);
@@ -123,9 +129,33 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
 inherits(RespostaNaSaida, CommandInterceptor);
 RespostaNaSaida.$inject = ['eventBus', 'modeling', 'elementRegistry'];
 
+/**
+ * ⚠ A SETA ACOMPANHA A FORMA quando a raia cresce ou some. O bpmn-js 18 (`lane.resize` sem dividir
+ * e `lane.delete`) chama `makeSpace` SEM o `start`, e no SpaceToolHandler `ponto.y > undefined` é
+ * falso: as formas descem e as setas ENTRE elas ficam no lugar antigo, soltas no ar (corrida por
+ * voz de 04/12). O `start` sai da borda do que se move, 1 px antes dela.
+ * ponytail: ponto entre o `spacePos` do bpmn-js e essa borda (até 10 px) não se move.
+ */
+export function SetaAcompanhaRaia(eventBus) {
+  CommandInterceptor.call(this, eventBus);
+  this.preExecute('spaceTool', 2000, ({ context }) => {
+    if (context.start != null) return;
+    const formas = (context.movingShapes ?? []).filter((e) => !e.waypoints && !e.labelTarget);
+    if (!formas.length) return;
+    const d = context.direction;
+    context.start = d === 's' ? Math.min(...formas.map((e) => e.y)) - 1
+      : d === 'n' ? Math.max(...formas.map((e) => e.y + e.height)) + 1
+        : d === 'e' ? Math.min(...formas.map((e) => e.x)) - 1
+          : Math.max(...formas.map((e) => e.x + e.width)) + 1;
+  });
+}
+inherits(SetaAcompanhaRaia, CommandInterceptor);
+SetaAcompanhaRaia.$inject = ['eventBus'];
+
 export default {
-  __init__: ['refazQuemAtravessa', 'respostaNaSaida'],
+  __init__: ['refazQuemAtravessa', 'respostaNaSaida', 'setaAcompanhaRaia'],
   layouter: ['type', RotaQueDesvia],
   refazQuemAtravessa: ['type', RefazQuemAtravessa],
   respostaNaSaida: ['type', RespostaNaSaida],
+  setaAcompanhaRaia: ['type', SetaAcompanhaRaia],
 };

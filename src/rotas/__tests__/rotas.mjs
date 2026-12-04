@@ -1,6 +1,6 @@
 // A rota que desvia (D4), sem bpmn-js. Os três casos são os do juiz de 2026-12-04.
 import assert from 'node:assert/strict';
-import { custo, cruza, limpar, melhorRota } from '../rotas.js';
+import { custo, cruza, limpar, melhorRota, quantoJunto } from '../rotas.js';
 
 const cx = (x, y, width = 100, height = 80) => ({ x, y, width, height });
 const pool = cx(0, 0, 1400, 600);
@@ -42,6 +42,26 @@ t('duas saidas do mesmo lado nao correm pela mesma linha', () => {
   assert.ok(custo(base, ctx) >= 300, 'o caso de teste nao tem defeito');
   const r = melhorRota(base, ctx);
   assert.ok(r && custo(r, ctx) < 300, JSON.stringify(r));
+});
+
+t('saidas do gateway com topo e esquerda ocupados: dividir o toco da saida, nao 255 px de linha', () => {
+  // Corridas 2 e 3 de 04/12: "Mudanca nova?" recebe por cima e pela esquerda; "Abrir" ja sai pela
+  // direita. Direita longa, baixo (o proprio nome) e topo (a seta que entra) custavam 300 cada, e
+  // o empate ia para a mais curta: as duas saidas juntas ate x=1450.
+  const p = cx(150, -5, 4800, 540);
+  const gw = cx(1145, 280, 50, 50); const abrir = cx(1400, 80); const retomar = cx(1540, 80);
+  const nomeDoGw = cx(1137, 337, 66, 14);
+  const entraPorCima = [{ x: 610, y: 280 }, { x: 610, y: 260 }, { x: 1170, y: 260 }, { x: 1170, y: 280 }];
+  const entraPelaEsquerda = [{ x: 940, y: 305 }, { x: 1145, y: 305 }];
+  const paraAbrir = [{ x: 1195, y: 305 }, { x: 1450, y: 305 }, { x: 1450, y: 160 }];
+  const base = [{ x: 1195, y: 305 }, { x: 1590, y: 305 }, { x: 1590, y: 160 }];
+  const ctx = { ...vazio, pool: p, origem: gw, destino: retomar, obstaculos: [abrir], rotulos: [nomeDoGw],
+    setas: [entraPorCima, entraPelaEsquerda, paraAbrir] };
+  const r = melhorRota(base, ctx);
+  assert.ok(r, 'ficou a rota que corre junto');
+  const juntoDeAbrir = r.slice(1).reduce((t, b2, i) => t + paraAbrir.slice(1).reduce((u, q, j) => u + quantoJunto(r[i], b2, paraAbrir[j], q), 0), 0);
+  assert.ok(juntoDeAbrir <= 25, `ainda corre ${juntoDeAbrir} px junto: ${JSON.stringify(r)}`);
+  assert.ok(!r.slice(1).some((b2, i) => cruza(r[i], b2, nomeDoGw)), `cruza o nome do gateway: ${JSON.stringify(r)}`);
 });
 
 t('nunca sai do pool', () => {

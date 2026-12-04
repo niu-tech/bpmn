@@ -1692,6 +1692,68 @@ CENARIOS.push({
 });
 
 /**
+ * 4.7: o 2º caminho da decisão nasce INTEIRO dentro da raia (2026-12-04). Nas três corridas do
+ * juiz, "Retomar spec" ficou em cima da divisa entre "Pessoa do time" e "Claude".
+ */
+CENARIOS.push({
+  nome: 'segundo caminho da decisao nasce inteiro dentro da raia (4.7)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `${MEDIR_SOBREPOSICAO}
+     const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_PROCESSO_PLANO)}], 'plano.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Tarefa_1'); i++) await new Promise((r) => setTimeout(r, 250));
+
+     await F('criar_pool', { nome: 'Time' });
+     await F('criar_raia', { nome: 'Pessoa' });
+     await F('criar_raia', { nome: 'Claude' });
+     // Uma tarefa JÁ na raia de baixo: quando a de cima cresce, ela tem de descer junto (04/12).
+     // Duas, LIGADAS: a seta entre as duas desce junto (na corrida de 04/12 ficou para trás).
+     await F('criar_sequencia', { depoisDe: 'Tarefa_1', passos: [{ tipo: 'Task', nome: 'Conferir', raia: 'Claude' }, { tipo: 'Task', nome: 'Cadastrar', raia: 'Claude' }] });
+     const r = await F('criar_decisao', {
+       pergunta: 'Nova?', depoisDe: 'Cadastrar', raia: 'Pessoa',
+       caminhos: [
+         { rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Abrir', raia: 'Pessoa' }] },
+         { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Retomar', raia: 'Pessoa' }] },
+       ],
+     });
+     // E o passo seguinte, noutra raia: crescer uma raia não pode tirar os outros do lugar.
+     const s = await F('criar_sequencia', { depoisDe: 'Abrir', passos: [{ tipo: 'Task', nome: 'Registrar', raia: 'Claude' }, { tipo: 'Task', nome: 'Implementar', raia: 'Pessoa' }] });
+     await new Promise((res) => setTimeout(res, 300));
+     const d = window.__bpmnAssist.desenho;
+     const raias = d.nos.filter((n) => n.tipo === 'Lane').map((n) => window.__caixa(n.id)).filter(Boolean);
+     const cabe = (a, b) => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.w >= b.x + b.w - 1 && a.y + a.h >= b.y + b.h - 1;
+     const naDivisa = d.nos.filter((n) => /Task|Event|Gateway/.test(n.tipo))
+       .filter((n) => { const c = window.__caixa(n.id); return c && !raias.some((l) => cabe(l, c)); })
+       .map((n) => n.nome || n.id);
+     // E as setas ACOMPANHAM: crescer a raia descia as formas e deixava as setas no lugar antigo.
+     // Folga proporcional à forma (a tela muda de zoom): com 6 px fixos, a ponta solta passava.
+     const perto = (p, c) => { if (!c) return false; const F = Math.max(1.5, 0.06 * Math.min(c.w, c.h)); return p.x >= c.x - F && p.x <= c.x + c.w + F && p.y >= c.y - F && p.y <= c.y + c.h + F; };
+     const soltas = d.ligacoes.filter((l) => /SequenceFlow/.test(l.tipo || 'SequenceFlow')).filter((l) => {
+       const p = document.querySelector('g.djs-connection[data-element-id="' + l.id + '"] .djs-visual > path');
+       if (!p) return false;
+       const m = p.getScreenCTM(); const t = p.getTotalLength();
+       const ponto = (s) => { const q = p.getPointAtLength(s); return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f }; };
+       return !perto(ponto(0), window.__caixa(l.de)) || !perto(ponto(t), window.__caixa(l.para));
+     }).map((l) => l.de + '->' + l.para);
+     // A seta reta entre as duas de baixo passa NO MEIO delas. Sem o conserto (SetaAcompanhaRaia)
+     // ela ficava 2 px acima da caixa que desceu: "encosta" na borda e o teste de cima não via.
+     const idDe = (nm) => d.nos.find((n) => n.nome === nm)?.id;
+     const reta = d.ligacoes.find((l) => l.de === idDe('Conferir') && l.para === idDe('Cadastrar'));
+     const p0 = reta && document.querySelector('g.djs-connection[data-element-id="' + reta.id + '"] .djs-visual > path');
+     const cc = window.__caixa(idDe('Conferir'));
+     const m0 = p0?.getScreenCTM(); const q0 = p0?.getPointAtLength(0);
+     const desvio = p0 && cc ? Math.abs((q0.x * m0.b + q0.y * m0.d + m0.f) - (cc.y + cc.h / 2)) : 99;
+     return { ok: r && r.ok === true && s && s.ok === true && naDivisa.length === 0 && soltas.length === 0 && desvio < 2, naDivisa, soltas, desvio };`,
+  ],
+});
+
+/**
  * O QUE O TUTOR DESENHA SE VE, e o que se baixa tem a cara da tela (2026-12-04).
  *
  * Os dois vieram da corrida do juiz: o tutor, aberto pela alavanca com o convite no ar, desenhou

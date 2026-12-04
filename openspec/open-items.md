@@ -915,8 +915,50 @@ guardado em lugar nenhum"*.
   (`caminhoAbertoLigado`) e `conectar`/`ramificar` usam a seta que já existe. **Fechado.**
 - **Tarefa em cima da divisa de raia**: o 2º caminho de uma decisão nascia abaixo do 1º e passava
   da raia. O juiz passou a acusar (família «raia»). Crescer a raia no meio do comando piorou tudo
-  (desfeito); o conserto é a tarefa 4.7. **Aberto.**
+  (desfeito). Agora a raia cresce antes de a forma nascer (`caberNaRaia`, sem dividir com a
+  vizinha) e o portão da bateria confere. **Fechado (4.7).**
+- **Seta solta depois de a raia crescer**: as formas da raia de baixo desciam e a seta entre elas
+  ficava no lugar antigo. Causa: o bpmn-js 18 (`lane.resize` sem dividir, `lane.delete`) chama
+  `makeSpace` sem o `start`, e o SpaceToolHandler não move ponto nenhum (`y > undefined` é falso).
+  A rede de segurança que refazia a rota também falhava: sem dicas, o layouter reaproveita o
+  `waypoint.original`, que ficou no lugar antigo. Conserto na raiz: `SetaAcompanhaRaia` (src/rotas)
+  põe o `start` na borda do que se move, e a rede saiu. O juiz e o portão 4.7 tinham folga fixa em
+  px de tela e não viam a ponta a 2 px da borda: a folga agora é proporcional à forma, e o portão
+  confere que a seta reta passa no meio (sem o conserto: desvio de 42 e o portão cai). **Fechado.**
 - **Nomes no presente** ("Implementa as tarefas"): o modelo copiava o tempo da fala. A descrição
   do nome pede verbo no infinitivo. **A medir nas corridas.**
 - **"Ajusta e volta para a revisão" sem a tarefa "Ajustar"** (1 corrida em 4): o modelo pôs a volta
-  em "Implementar". Vai para a linha do prompt (5.1).
+  em "Implementar". Foi para a descrição das ferramentas (5.1), e a volta sem passo agora vem com
+  a dica no resultado (`voltaSemPasso`). O Gemini quase nunca age sobre uma dica no resultado: a
+  regra tem de chegar antes da chamada (bloco 7). **A medir.**
+- **Voz: o reconhecimento troca nomes** ("Claude" vira "Cloud", "Time Infra" vira "Time-Infra").
+  O desenho segue o que foi ouvido; a raia com o nome errado falha no juiz. A corrida completa por
+  voz de 04/12 saiu com a estrutura inteira (25 formas, 4 decisões, 0 defeito de desenho) e 7
+  defeitos de nome. A voz de teste (SAPI) lia os nomes em português; o roteiro ganhou `pronuncia`
+  ("Claude" → "Clód"), só para gerar o áudio. Com gente de verdade, o tutor diz o nome da raia
+  que criou e a pessoa corrige. **A medir.**
+- **"Não → Implementar" virava um 2º "Implementar"** (corrida de 04/12, família «repetida»): o
+  caminho de um passo só com o nome de uma tarefa de antes da decisão agora volta para ela
+  (`voltouAoQueExiste` no resultado). **Fechado.**
+- **Gateway com nome de tarefa** ("Verificar se é uma mudança nova", 3 linhas, cortado pela divisa):
+  a pergunta vira pergunta (`comoPergunta`) e a raia abre espaço para o rótulo embaixo do gateway
+  e do evento. **Fechado.**
+- **Duas saídas do mesmo gateway correndo juntas por 255 px** (3 de 4 corridas de 04/12): o
+  gateway recebia por cima e pela esquerda, e as rotas que sobravam empatavam em 300 (direita
+  junto da outra saída, baixo pelo próprio nome, topo junto da seta que entra); o empate ia para a
+  mais curta. Correr junto agora custa pelo comprimento, e duas saídas do mesmo ponto dividem o toco
+  da saída sem custo. As mensagens de ferramenta guardam as `chamadas` com a entrada, e o
+  `sessao.json` de cada corrida deixa refazer o caso no navegador. **Fechado.**
+- **Gateway solto em cima da divisa** (corrida 3 de 04/12): sem `depoisDe` (o caminho aberto liga
+  depois), a vaga solta era o meio do POOL, que era a divisa entre duas raias. Agora vai para o
+  meio da raia em que caiu. **Fechado.**
+- **"Tech lead revisa a entrega"**: quem faz já é a raia; o nome que começa pelo nome de uma raia
+  perde o sujeito e o verbo vai para o infinitivo ("Revisar a entrega"). **Fechado.**
+- **`dentroDe` uma raia junto de `depoisDe`** (corrida 1 de 04/12): "a pessoa valida a spec" foi
+  para a raia do Claude, a do gateway de antes, porque o `depoisDe` manda no lugar e o `dentroDe`
+  era ignorado. Agora a raia do `dentroDe` vale para os passos da fila que não disseram a sua.
+  **Fechado.**
+- **Juiz de voz travando no turno 1** (CDP sem resposta em 180 s, 2 corridas): com a sessão já
+  pronta, o juiz fechava o microfone antes de ele abrir, e ele abria depois com o silêncio do
+  microfone falso no meio da fala injetada. O juiz espera abrir para fechar. Outras 2 quedas foram
+  edição do `src` com a corrida rodando (o webpack recarrega a página). **Fechado.**

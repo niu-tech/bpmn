@@ -16,8 +16,8 @@
 //  4. **Nada bloqueia o socket.** `despachar` é assíncrono e quem chama não espera dentro do
 //     laço de recepção.
 //
-// ponytail: um dispatcher de ~90 linhas, sem fila, sem retry, sem backpressure. Uma ferramenta
-// por chamada, N chamadas em paralelo, e o resultado volta na ordem em que chegou.
+// ponytail: um dispatcher de ~90 linhas, sem retry, sem backpressure. As N chamadas de um lote
+// rodam EM ORDEM, uma depois da outra, e o resultado volta na ordem em que chegou.
 
 import { redact } from '../live/redact.js';
 
@@ -170,15 +170,21 @@ export function createToolDispatcher({
     get ocupado() { return emVoo > 0; },
 
     /**
-     * Despacha N chamadas EM PARALELO e devolve um resultado por chamada, na mesma ordem.
+     * Despacha N chamadas EM ORDEM e devolve um resultado por chamada, na mesma ordem.
      * Nunca lança: falha vira `{ok:false}` no corpo, porque o modelo precisa de resposta para
      * toda chamada — inclusive as que deram errado.
+     *
+     * ⚠ Era em paralelo. Nas corridas de 04/12 o modelo mandou `conectar` e `criar_decisao` no
+     * mesmo lote, e as duas escreviam no MESMO desenho ao mesmo tempo: a ordem do lote é a ordem
+     * em que o modelo pensou o processo, e as ferramentas daqui levam milissegundos.
      */
     async despachar(calls = []) {
       if (!calls.length) return [];
       emVoo++;
       try {
-        return await Promise.all(calls.map((c) => uma(c)));
+        const respostas = [];
+        for (const c of calls) respostas.push(await uma(c));
+        return respostas;
       } finally {
         emVoo--;
       }

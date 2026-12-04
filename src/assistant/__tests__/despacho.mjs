@@ -226,6 +226,21 @@ await (async () => {
   });
 })();
 
+testAsync('o lote roda EM ORDEM: a segunda escrita só começa quando a primeira acabou', async () => {
+  // Corridas de 04/12: `conectar` e `criar_decisao` no mesmo lote escreviam juntas no desenho.
+  const linha = [];
+  const d = createToolDispatcher({
+    permitido: tudoPermitido,
+    executores: {
+      lenta: async () => { linha.push('lenta:inicio'); await new Promise((r) => setTimeout(r, 30)); linha.push('lenta:fim'); return {}; },
+      rapida: async () => { linha.push('rapida'); return {}; },
+    },
+  });
+  const r = await d.despachar([{ id: 'a', name: 'lenta', args: {} }, { id: 'b', name: 'rapida', args: {} }]);
+  assert.deepEqual(linha, ['lenta:inicio', 'lenta:fim', 'rapida']);
+  assert.deepEqual(r.map((x) => x.id), ['a', 'b']);
+});
+
 testAsync('ferramenta que exige confirmação não chega ao executor sem ela', async () => {
   // O mecanismo, no nível do despachante: o portão é do ALUNO (a página responde), e é conferido
   // ANTES do executor — uma remoção recusada não pode ter tocado no diagrama.

@@ -166,7 +166,41 @@ export function criarAcessoBpmn(modelador) {
     for (let i = 0; i < 6 && ocupada(caixaEm(vaga)); i++) {
       vaga = { x: vaga.x + forma.width + 40, y: vaga.y };
     }
-    return ocupada(caixaEm(vaga)) ? base : vaga;
+    const final = ocupada(caixaEm(vaga)) ? base : vaga;
+    // O nome do gateway e do evento fica EMBAIXO da forma: a raia cabe a forma e o rótulo (até 3
+    // linhas). Sem isso, "Verificar se é uma mudança nova" saiu cortado pela divisa (04/12).
+    const c = caixaEm(final);
+    caberNaRaia(/Gateway|Event/.test(String(forma.type)) ? { ...c, h: c.h + 40 } : c);
+    return final;
+  };
+
+  /**
+   * 4.7: a vaga que passa da divisa faz a raia CRESCER antes da forma nascer. O 2º caminho de uma
+   * decisão nasce abaixo do 1º e, numa raia baixa, ficava em cima da divisa (3 corridas de 04/12).
+   *
+   * ⚠ ANTES de criar, e não num gancho do `shape.create`: crescer no meio do comando mudava o
+   * centro da raia enquanto os passos seguintes ainda eram postos nele, e a corrida foi de 3 para
+   * 9 a 12 defeitos. O `lane.resize` do bpmn-js desce as raias de baixo com o que há nelas.
+   * ponytail: um comando a mais na pilha (o Ctrl+Z tira a forma, e o próximo tira o crescimento).
+   */
+  const FOLGA_DA_RAIA = 15;
+  const caberNaRaia = (c) => {
+    if (!registry || !modeling?.resizeLane) return;
+    // Só pela altura: a vaga pode nascer à direita do pool, que o bpmn-js alarga depois.
+    const cy = c.y + c.h / 2;
+    const raia = registry.filter((e) => e.type === 'bpmn:Lane'
+      && !(e.children ?? []).some((f) => f.type === 'bpmn:Lane')
+      && cy >= e.y && cy <= e.y + e.height)[0];
+    if (!raia) return;
+    const desce = c.y + c.h + FOLGA_DA_RAIA - (raia.y + raia.height);
+    const sobe = raia.y - (c.y - FOLGA_DA_RAIA);
+    try {
+      // ⚠ `false` explícito: sem ele o bpmn-js EQUILIBRA (a raia vizinha encolhe e o que estava
+      // nela fica na divisa — 3 tarefas do Claude nas corridas de 04/12). Com `false`, abre espaço.
+      if (desce > 0) modeling.resizeLane(raia, { x: raia.x, y: raia.y, width: raia.width, height: raia.height + desce }, false);
+      else if (sobe > 0) modeling.resizeLane(raia, { x: raia.x, y: raia.y - sobe, width: raia.width, height: raia.height + sobe }, false);
+      // A seta entre formas que desceram vai junto: `SetaAcompanhaRaia`, em src/rotas.
+    } catch { /* crescer é melhoria: nunca impede a forma de nascer */ }
   };
 
   /**
@@ -692,7 +726,14 @@ export function criarAcessoBpmn(modelador) {
       const forma = formaDe(tipo, nome);
       const alvo = dentro ?? candidatosPara(forma)[0] ?? null;
       if (!alvo || !aceita(forma, alvo)) throw new Error('sem_lugar_para_criar');
-      return modeling.createShape(forma, vagaSolta(alvo, forma), alvo);
+      let vaga = vagaSolta(alvo, forma);
+      // Solto num POOL com raias: o meio do pool pode ser a divisa de duas raias (corrida 3 de
+      // 04/12, "É uma mudança nova?" em cima da divisa). Vai para o meio da raia em que caiu.
+      const folha = alvo.type === 'bpmn:Participant' ? (registry.getAll?.() ?? []).filter((e) => e.type === 'bpmn:Lane'
+        && e.parent === alvo && !(e.children ?? []).some((f) => f.type === 'bpmn:Lane')
+        && vaga.y >= e.y && vaga.y <= e.y + e.height)[0] : null;
+      if (folha) vaga = { x: vaga.x, y: Math.round(folha.y + folha.height / 2) };
+      return modeling.createShape(forma, vaga, alvo);
     },
 
     /** Os lugares que ACEITAM um elemento deste tipo. Quem decide e o `rules` do bpmn-js. */

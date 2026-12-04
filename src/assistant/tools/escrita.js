@@ -145,6 +145,19 @@ function tipoCurto(type) {
  * campo errado é pior que confirmação nenhuma: ela ASSINA a mentira (print do portão F7,
  * 2026-11-14, tarefa criada sem rótulo com o agente narrando o nome).
  */
+/**
+ * O gateway exclusivo É uma pergunta, com "?" (boas práticas, research-boas-praticas.md). O modelo
+ * escreveu "Verificar se é uma mudança nova" (04/12): o verbo vira pergunta e o nome encurta.
+ * ponytail: só os verbos de conferir; o resto ganha só o "?".
+ */
+export function comoPergunta(texto) {
+  let t = String(texto ?? '').trim();
+  if (!t) return t;
+  t = t.replace(/^(verificar|checar|conferir|avaliar|analisar|validar)\s+se\s+/i, '');
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[?]$/.test(t) ? t : `${t.replace(/[.!:;]+$/, '')}?`;
+}
+
 function nomeDe(el) {
   const n = el?.businessObject?.name ?? null;
   const t = typeof n === 'string' ? n.trim() : '';
@@ -267,6 +280,25 @@ export function criarExecutoresDeEscrita({
    * o passo encadeado só sabia herdar a linha do anterior. Raia que não existe é recusa nomeada
    * COM as raias que existem — sem elas o modelo chuta outro nome.
    */
+  /**
+   * "Tech lead revisa a entrega": quem faz já é a RAIA, e a tarefa é verbo no infinitivo
+   * (corrida 1 de 04/12; o juiz não achou "Revisar"). Só quando o nome começa pelo nome de uma
+   * raia; o verbo em "-a" ganha "r" e os outros saem de uma lista curta.
+   * ponytail: verbo fora da lista fica como veio, só sem o sujeito.
+   */
+  const INFINITIVO = { abre: 'abrir', confere: 'conferir', recebe: 'receber', faz: 'fazer', escreve: 'escrever',
+    decide: 'decidir', define: 'definir', pede: 'pedir', segue: 'seguir', sobe: 'subir', corrige: 'corrigir',
+    devolve: 'devolver', resolve: 'resolver', inclui: 'incluir', atende: 'atender' };
+  const semQuemFaz = (texto) => {
+    const raias = acesso.elementos().filter((e) => String(e?.type) === 'bpmn:Lane' && nomeDe(e));
+    const quem = raias.map((r) => nomeDe(r)).find((n) => chave(texto).startsWith(`${chave(n)} `));
+    if (!quem) return texto;
+    const [verbo, ...resto] = texto.slice(quem.length).trim().split(/\s+/);
+    const v = verbo.toLowerCase();
+    const inf = INFINITIVO[v] ?? (/a$/.test(v) ? `${v}r` : v);
+    return [inf.charAt(0).toUpperCase() + inf.slice(1), ...resto].join(' ');
+  };
+
   const exigirRaia = (raia) => {
     if (raia === undefined || raia === null || String(raia).trim() === '') return null;
     const pedido = String(raia).trim();
@@ -363,7 +395,8 @@ export function criarExecutoresDeEscrita({
        * chamadas Revisar" é legítimo num processo grande; o que não é legítimo é a segunda nascer
        * colada à primeira, no lugar que o aluno pediu uma vez só.
        */
-      const rotuloPedido = typeof nome === 'string' ? nome.trim() : '';
+      const rotuloPedido = typeof nome === 'string'
+        ? (/Task$/.test(tipoBpmn) ? semQuemFaz(nome.trim()) : nome.trim()) : '';
       if (rotuloPedido) {
         const vizinhos = [anterior, seguinte, ancora].filter(Boolean);
         const gemeo = acesso.elementos().find((e) => {
@@ -390,8 +423,12 @@ export function criarExecutoresDeEscrita({
          */
         const chaveDoPasso = `${tipoBpmn}|${chave(rotuloPedido)}`;
         const recente = criadosAgora.get(chaveDoPasso);
-        if (recente && Date.now() - recente.em < 60000 && acesso.porId(recente.id) && !avisados.has(chaveDoPasso)) {
-          avisados.add(chaveDoPasso);
+        // ⚠ O aviso é por passo E lugar: insistir é pedir de novo NO MESMO lugar. Pedir em outro
+        // lugar é o mesmo engano outra vez (corrida 2 de 04/12: um 3º "Implementar", depois de
+        // "Retomar", criado porque o aviso já tinha sido dado para o de depois de "Abrir").
+        const avisoAqui = `${chaveDoPasso}|${ancora?.id ?? anterior?.id ?? ''}`;
+        if (recente && Date.now() - recente.em < 60000 && acesso.porId(recente.id) && !avisados.has(avisoAqui)) {
+          avisados.add(avisoAqui);
           throw nomeado(
             ERROS_ESCRITA.JA_EXISTE,
             `acabei de criar ${tipoCurto(tipoBpmn)} "${rotuloPedido}" [${recente.id}] e não criei outro. Se é o MESMO `
@@ -437,7 +474,28 @@ export function criarExecutoresDeEscrita({
            */
           const saidas = acesso.entradasESaidas(ancora.id).saidas
             .filter((f) => String(f.type) === 'bpmn:SequenceFlow');
-          if (!comoRamo && saidas.length === 1) {
+          /**
+           * Depois de uma DECISÃO, passo novo é caminho novo. A única saída com rótulo é uma
+           * resposta ("Não → Implementar"), e entrar no meio dela trocava o caminho: nas corridas de
+           * 04/12, "Validar" entrou na seta "Não" e o "Sim" aberto se perdeu.
+           */
+          const resposta = /Gateway/.test(String(ancora.type))
+            && (abertos.some((a) => a.decisao === ancora.id) || saidas.some((f) => nomeDe(f)));
+          /**
+           * A VOLTA SECA da decisão ("Não → Revisar", direto para o passo de antes) recebe o passo
+           * novo no meio dela, com a resposta: é o "ajusta e volta" que faltava. Na corrida de
+           * 04/12 o modelo criou "Ajustar" depois da decisão e nasceu um 3º caminho sem rótulo.
+           * Caminho aberto à espera vem antes: ele é o próximo passo dito.
+           */
+          const antesDela = resposta && !comoRamo && !abertos.some((a) => a.decisao === ancora.id)
+            ? new Set(acesso.entradasESaidas(ancora.id).entradas.map((c) => c.source?.id))
+            : null;
+          const voltaSeca = antesDela && saidas.find((f) => nomeDe(f) && antesDela.has(f.target?.id));
+          if (voltaSeca) {
+            fluxoPartido = voltaSeca;
+            encadeou = { de: resumir(ancora), para: resumir(voltaSeca.target) };
+            criado = acesso.inserirEntre({ fluxo: voltaSeca, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+          } else if (!comoRamo && !resposta && saidas.length === 1) {
             fluxoPartido = saidas[0];
             encadeou = { de: resumir(ancora), para: resumir(saidas[0].target) };
             criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
@@ -549,6 +607,13 @@ export function criarExecutoresDeEscrita({
 
       // Raia errada recusa ANTES de desenhar: metade da fila na tela e a outra recusada é pior.
       for (const p of lista) exigirRaia(p.raia);
+      /**
+       * `dentroDe` uma RAIA, junto de `depoisDe`: o modelo disse a raia por ali (corrida 1 de
+       * 04/12, "a pessoa valida a spec" foi para a raia do Claude, a do gateway de antes). O
+       * `depoisDe` manda no lugar; a raia vale para os passos que não disseram a sua.
+       */
+      let raiaDoDentro = null;
+      try { raiaDoDentro = dentroDe && String(exigirElemento(dentroDe).type) === 'bpmn:Lane' ? dentroDe : null; } catch { /* o dentroDe errado recusa abaixo */ }
 
       const comandosAntes = contarComandos();
       const retratoAntes = retrato();
@@ -564,7 +629,7 @@ export function criarExecutoresDeEscrita({
           const r = await exec.criar_elemento({
             tipo: passo.tipo,
             nome: passo.nome,
-            raia: passo.raia,
+            raia: passo.raia ?? raiaDoDentro ?? undefined,
             // Só UM dos dois: `dentroDe` vale enquanto não há âncora (o primeiro passo solto).
             ...(ancora ? { depoisDe: ancora } : (dentroDe ? { dentroDe } : {})),
           });
@@ -691,13 +756,43 @@ export function criarExecutoresDeEscrita({
       exigirRaia(raia);
       for (const p of [...trilhas.flatMap((t) => t.passos), ...junta]) exigirRaia(p.raia);
 
+      /**
+       * "SENÃO, VOLTA PARA IMPLEMENTAR" PEDIDO COMO PASSO. O caminho criava um segundo
+       * "Implementar as tarefas" (juiz de 04/12, família «repetida»). Caminho de UM passo com o nome
+       * de uma tarefa que vem ANTES da decisão é a volta até ela: vira `para`, e o resultado diz.
+       * ponytail: só o nome igual (sem acento e caixa); o mais perto, subindo pelas entradas.
+       */
+      const voltas = [];
+      let daqui = null;
+      try { daqui = typeof depoisDe === 'string' && depoisDe.trim() ? exigirElemento(depoisDe) : null; } catch { /* a recusa sai abaixo */ }
+      if (daqui) {
+        const anteriores = new Map();
+        const fila = [daqui];
+        const vistos = new Set();
+        while (fila.length) {
+          const e = fila.shift();
+          if (!e || vistos.has(e.id)) continue;
+          vistos.add(e.id);
+          const k = chave(nomeDe(e));
+          if (k && /Task$/.test(String(e.type)) && !anteriores.has(k)) anteriores.set(k, e);
+          for (const c of acesso.entradasESaidas(e.id).entradas) fila.push(c.source);
+        }
+        for (const t of trilhas) {
+          const alvo = !t.para && t.passos.length === 1 ? anteriores.get(chave(t.passos[0].nome)) : null;
+          if (!alvo) continue;
+          voltas.push(`"${t.rotulo}" volta para "${nomeDe(alvo)}" [${alvo.id}], que já existe: não criei outro`);
+          t.para = alvo.id;
+          t.passos = [];
+        }
+      }
+
       const comandosAntes = contarComandos();
       const retratoAntes = retrato();
 
       // 1. O GATEWAY. Falha aqui ⇒ lança: nada foi desenhado, e a recusa nomeada é o resultado.
       const gw = await exec.criar_elemento({
         tipo: tipo ?? 'ExclusiveGateway',
-        nome: typeof pergunta === 'string' ? pergunta : undefined,
+        nome: typeof pergunta === 'string' ? comoPergunta(pergunta) : undefined,
         raia,
         ...(typeof depoisDe === 'string' && depoisDe.trim() ? { depoisDe } : {}),
       });
@@ -806,6 +901,18 @@ export function criarExecutoresDeEscrita({
       if (consumido >= 0) feitos[consumido].ligadoA = depoisCriados[0] ?? null;
 
       const novosAbertos = feitos.filter((f) => f.aberto).map((f) => ({ decisao: idDaDecisao, rotulo: f.rotulo }));
+      /**
+       * Volta DIRETO para o passo de antes da decisão, sem nada no meio: quase sempre falta o
+       * trabalho de quem corrige ("ajusta e volta para a revisão"). Nas corridas de 04/12 o modelo
+       * desenhou "Não → Revisar" sem o "Ajustar" em 2 de 7. É uma sugestão, não recusa: repetir o
+       * mesmo passo também existe.
+       */
+      const antes = new Set(acesso.entradasESaidas(idDaDecisao).entradas.map((c) => c.source?.id).filter(Boolean));
+      const voltaSeca = trilhas.map((t, i) => (!t.passos.length && antes.has(feitos[i].ligadoA?.id)
+        ? `"${t.rotulo}" volta direto para "${feitos[i].ligadoA.nome || feitos[i].ligadoA.id}" sem nenhum passo no `
+          + `meio; se alguém faz algo antes de voltar (ajustar, corrigir), crie esse passo com `
+          + `criar_elemento(entre: ["${idDaDecisao}", "${feitos[i].ligadoA.id}"])`
+        : null)).filter(Boolean);
       abertos.push(...novosAbertos);
       const quantos = acesso.caminhosDe?.(idDaDecisao) ?? null;
       const ultimo = depoisCriados.at(-1)?.id ?? feitos.findLast((f) => f.criados.length)?.criados.at(-1)?.id ?? idDaDecisao;
@@ -816,6 +923,10 @@ export function criarExecutoresDeEscrita({
         caminhos: feitos,
         ...(junta.length ? { depois: depoisCriados } : {}),
         // O que ficou esperando o próximo passo — dito, para o modelo não ligar de novo à mão.
+        ...(voltaSeca.length ? {
+          voltaSemPasso: voltaSeca.join(' · '),
+        } : {}),
+        ...(voltas.length ? { voltouAoQueExiste: voltas.join(' · ') } : {}),
         ...(novosAbertos.length ? {
           caminhosAbertos: novosAbertos.map((a) => a.rotulo),
           aviso: `o caminho ${novosAbertos.map((a) => `"${a.rotulo}"`).join(' e ')} ficou aberto: liga sozinho, `

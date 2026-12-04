@@ -35,6 +35,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { dirigir } from './drive-page.mjs';
+import { quadrosDoWav, quadrosMudos } from './injetar-fala.mjs';
 
 /**
  * MICROFONE MUDO para a conversa digitada. Sem ele o Chromium põe o TOM sintético no microfone
@@ -62,7 +63,7 @@ function chaveDoEnv() {
   return m ? m[1].replace(/^["']|["']$/g, '') : null;
 }
 
-const CONECTAR = (chave) => `
+const CONECTAR = (chave, voz = false) => `
   window.__btn = (txt) => [...document.querySelectorAll('.bpmn-assist__panel button')].find((b) => b.textContent.trim() === txt);
   document.querySelector('.bpmn-assist__toggle').click();
   document.querySelector('#bpmn-assist-key').value = ${JSON.stringify(chave)};
@@ -72,7 +73,16 @@ const CONECTAR = (chave) => `
   window.__btn('Começar').click();
   const estado = () => document.querySelector('.bpmn-assist__status').textContent;
   for (let i = 0; i < 40 && estado() !== 'pronto'; i++) await new Promise((r) => setTimeout(r, 500));
-  return { ok: estado() === 'pronto', estado: estado() };`;
+  // Por VOZ a fala entra injetada (5.3), e o microfone falso desligado não fala por cima dela.
+  // A porta da voz é o botão do microfone ("Falar com o …"): ele leva a sessão ao modo voz.
+  ${voz ? `document.querySelector('.bpmn-assist__panel button[aria-label^="Falar com"]')?.click();
+  for (let i = 0; i < 40 && !(window.__bpmnAssist.estado.modo === 'voz' && estado() === 'pronto'); i++) await new Promise((r) => setTimeout(r, 500));
+  // ⚠ Espera o microfone ABRIR antes de fechar: com a sessão já pronta, o fechar rodava antes de
+  // ele abrir, e ele abria depois, mandando o silêncio do microfone falso no meio da fala injetada
+  // (turno 1 sem resposta, CDP sem resposta em 180 s, 2 corridas de 04/12).
+  for (let i = 0; i < 40 && !window.__bpmnAssist.estado.micOn; i++) await new Promise((r) => setTimeout(r, 250));
+  for (let i = 0; i < 20 && window.__bpmnAssist.estado.micOn; i++) { await window.__bpmnAssist.pararMicrofone(); await new Promise((r) => setTimeout(r, 250)); }` : ''}
+  return { ok: estado() === 'pronto', estado: estado(), modo: window.__bpmnAssist.estado.modo };`;
 
 /**
  * Um turno: manda o texto e espera o modelo FECHAR o turno depois da última ferramenta.
@@ -82,13 +92,14 @@ const CONECTAR = (chave) => `
  * entraria por cima do desenho ainda em andamento. O fim é o `ws.turn-complete` DEPOIS da última
  * chamada, mais 4 s de calma.
  */
-const TURNO = (texto) => `
+const TURNO = (texto, quadros = null) => `
   const util = (e) => /^(ws|tool|out)\\./.test(e.key);
   const antes = window.__bpmnAssist.eventos.filter(util).length;
+  ${quadros ? `await window.__bpmnAssist.injetarFala(${JSON.stringify(quadros)});` : `
   const ta = document.querySelector('.bpmn-assist__composer textarea');
   ta.value = ${JSON.stringify(texto)};
   ta.dispatchEvent(new Event('input', { bubbles: true }));
-  window.__btn('Enviar').click();
+  window.__btn('Enviar').click();`}
   let ultimo = antes, calmo = 0, motivo = 'teto de 4 min';
   for (let i = 0; i < 600; i++) {
     await new Promise((r) => setTimeout(r, 400));
@@ -202,6 +213,21 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
   }
   for (const f of solidas.filter((x) => /Task|SubProcess|CallActivity/.test(x.tipo) && x.texto && x.contorno)) {
     if (!contem({ x: f.contorno.x - 2, y: f.contorno.y - 2, w: f.contorno.w + 4, h: f.contorno.h + 4 }, f.texto)) defeitos.push({ tipo: 'texto', onde: nome(f.id), porque: 'o nome vaza da caixa' });
+  }
+  // SETA SOLTA: a ponta não encosta na forma (04/12: a raia cresceu, as formas desceram e as setas
+  // entre elas ficaram no lugar antigo — o olho viu, e o juiz não contava). A ponta certa fica NA
+  // borda; a folga é proporcional à forma porque a tela muda de zoom (o gateway tem 65 px numa
+  // corrida e 21 px no --arquivo). Com 8 px fixos, a ponta 15 px acima do gateway passava.
+  const porId = Object.fromEntries(formas.map((f) => [f.id, f]));
+  const encosta = (p, f) => {
+    if (!f?.caixa) return false;
+    const F = Math.max(1.5, 0.06 * Math.min(f.caixa.w, f.caixa.h));
+    return p[0] >= f.caixa.x - F && p[0] <= f.caixa.x + f.caixa.w + F && p[1] >= f.caixa.y - F && p[1] <= f.caixa.y + f.caixa.h + F;
+  };
+  for (const s of seq) {
+    if (s.pontos?.length > 1 && (!encosta(s.pontos[0], porId[s.de]) || !encosta(s.pontos.at(-1), porId[s.para]))) {
+      defeitos.push({ tipo: 'seta', onde: `${nome(s.de)} -> ${nome(s.para)}`, porque: 'solta: a ponta não encosta na forma' });
+    }
   }
   for (const s of seq) for (const f of solidas) {
     if (f.id === s.de || f.id === s.para) continue;
@@ -331,7 +357,14 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bpmn = arg('--arquivo');
   const chave = bpmn ? null : chaveDoEnv();
   if (!bpmn && !chave) { console.error('sem .env com GEMINI_API_KEY: esta prova precisa de sessao viva.'); process.exit(2); }
-  const pasta = `artifacts/descricao/${roteiro.nome}${bpmn ? '-arquivo' : ''}`;
+  // 5.3: `--voz` fala o roteiro (WAVs de `tools/falas-do-roteiro.ps1`) em vez de digitar.
+  const voz = !bpmn && argv.includes('--voz');
+  const pasta = `artifacts/descricao/${roteiro.nome}${bpmn ? '-arquivo' : voz ? '-voz' : ''}`;
+  const falas = voz ? roteiro.turnos.map((_, i) => {
+    const wav = `artifacts/voz/${roteiro.nome}-${i + 1}.wav`;
+    if (!existsSync(wav)) { console.error(`falta ${wav}: rode tools/falas-do-roteiro.ps1 ${arquivo}`); process.exit(2); }
+    return [...quadrosDoWav(wav), ...quadrosMudos(3)];
+  }) : null;
   mkdirSync(pasta, { recursive: true });
 
   const r = await dirigir({
@@ -344,7 +377,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     micEmLaco: true,
     micSemCauda: true,
     shot: `${pasta}/tela.png`,
-    passos: bpmn ? [RESTAURAR(readFileSync(bpmn, 'utf8')), COLHER] : [CONECTAR(chave), ...roteiro.turnos.map(TURNO), COLHER],
+    passos: bpmn ? [RESTAURAR(readFileSync(bpmn, 'utf8')), COLHER]
+      : [CONECTAR(chave, voz), ...roteiro.turnos.map((t, i) => TURNO(t, falas?.[i] ?? null)), COLHER],
     onPasso: (p, i) => console.log(`passo ${i}: ${p.erro ? `ERRO ${p.erro}` : JSON.stringify(p.valor?.setas ? { colhido: true } : p.valor).slice(0, 700)}`),
   });
 

@@ -55,12 +55,12 @@ export function cruza(a, b, c) {
   return false;
 }
 
-/** Dois segmentos na mesma reta, um por cima do outro por mais de 12 px. */
-export function correJunto(a, b, c, d) {
+/** Quantos px dois segmentos correm na mesma reta, um por cima do outro (0 se não correm). */
+export function quantoJunto(a, b, c, d) {
   const sobra = (p1, p2, q1, q2) => Math.min(Math.max(p1, p2), Math.max(q1, q2)) - Math.max(Math.min(p1, p2), Math.min(q1, q2));
-  if (a.y === b.y && c.y === d.y && Math.abs(a.y - c.y) < 4) return sobra(a.x, b.x, c.x, d.x) > 12;
-  if (a.x === b.x && c.x === d.x && Math.abs(a.x - c.x) < 4) return sobra(a.y, b.y, c.y, d.y) > 12;
-  return false;
+  if (a.y === b.y && c.y === d.y && Math.abs(a.y - c.y) < 4) return Math.max(0, sobra(a.x, b.x, c.x, d.x));
+  if (a.x === b.x && c.x === d.x && Math.abs(a.x - c.x) < 4) return Math.max(0, sobra(a.y, b.y, c.y, d.y));
+  return 0;
 }
 
 const trechos = (pts) => pts.slice(1).map((p, i) => [pts[i], p]);
@@ -78,9 +78,16 @@ export function custo(pontos, ctx) {
     if (ponta && ts.slice(1, -1).some(([a, b]) => cruza(a, b, encolher(ponta, 3)))) c += PESO.atravessa;
   }
   for (const r of ctx.rotulos) if (ts.some(([a, b]) => cruza(a, b, r))) c += PESO.rotulo;
+  /**
+   * Correr junto custa pelo COMPRIMENTO: 255 px lado a lado é pior que passar pelo nome do gateway
+   * (corridas 2 e 3 de 04/12, todas as saídas empatavam em 300 e ganhava a mais curta). E duas
+   * saídas do MESMO ponto dividem o toco da saída sem custo: é o desenho normal de uma decisão.
+   */
   for (const s of ctx.setas) {
     const outros = trechos(s);
-    if (ts.some(([a, b]) => outros.some(([p, q]) => correJunto(a, b, p, q)))) c += PESO.sobrepoe;
+    const junto = ts.reduce((t, [a, b]) => t + outros.reduce((u, [p, q]) => u + quantoJunto(a, b, p, q), 0), 0);
+    const mesmaSaida = s[0] && pontos[0] && s[0].x === pontos[0].x && s[0].y === pontos[0].y;
+    if (junto > (mesmaSaida ? FOLGA + 2 : 12)) c += PESO.sobrepoe + junto;
   }
   if (ctx.pool && pontos.some((p) => !(p.x > ctx.pool.x + 4 && p.x < ctx.pool.x + ctx.pool.width - 4
     && p.y > ctx.pool.y + 4 && p.y < ctx.pool.y + ctx.pool.height - 4))) c += PESO.foraDoPool;

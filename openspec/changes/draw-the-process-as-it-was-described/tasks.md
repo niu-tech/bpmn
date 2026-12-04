@@ -53,20 +53,41 @@
       vira regra do juiz antes de consertar
       (o olho achou a seta dobrada do caminho aberto: `conectar` não duplica seta entre o mesmo
       par. E achou a tarefa em cima da divisa de raia: virou regra do juiz, conserto na 4.7)
-- [ ] 4.7 O 2º caminho de uma decisão nasce inteiro dentro da raia. Medido: nas 3 corridas de 04/12,
+- [x] 4.7 O 2º caminho de uma decisão nasce inteiro dentro da raia. Medido: nas 3 corridas de 04/12,
       "Retomar spec" ficou na divisa entre "Pessoa do time" e "Claude". Tentado e desfeito: crescer a
       raia no `shape.create` muda o centro dela no meio do comando, e os passos seguintes (que nascem
       no centro da raia, `noCentroDa`) caem fora do lugar: 9 a 12 defeitos por corrida. Caminho a
-      tentar: crescer a raia só no fim da ferramenta, ou abrir a vaga do 2º caminho dentro da raia
+      tentar: crescer a raia só no fim da ferramenta, ou abrir a vaga do 2º caminho dentro da raia.
+      Feito: a raia cresce ANTES da forma nascer, quando a vaga calculada passa da divisa
+      (`caberNaRaia` em `bpmn-api.js`), achando a raia só pela altura. Portão no navegador; 3
+      corridas sem nenhuma forma na divisa
 
 ## 5. Prompt e prova final (D6)
 
 - [x] 5.0 O roteiro começa como o dono define o processo: a pessoa recebe uma task e pega o
       projeto para trabalhar (04/12)
-- [ ] 5.1 A linha de domínio sobre "segue direto" e "volta para", com o teto do tier medido; e a
+- [x] 5.1 A linha de domínio sobre "segue direto" e "volta para", com o teto do tier medido; e a
       pergunta da decisão é o gateway, sem tarefa "Avaliar…" antes dela (corrida de 04/12)
-- [ ] 5.2 Três corridas seguidas do roteiro com 0 defeitos (o modelo varia: uma só não prova)
-- [ ] 5.3 A mesma descrição por VOZ (`tools/injetar-fala.mjs` ou microfone de fixture), julgada pelo mesmo juiz
+      (não coube no prompt estável: 5731 de 5400. Foi para a descrição de `criar_decisao`, que já
+      ensinava "segue direto" e "volta para X". A pesquisa corrigiu a regra: a tarefa antes da
+      pergunta é certa quando o aluno a descreve; errado é inventá-la)
+- [x] 5.1a Achado nas corridas: depois de uma decisão, passo novo é caminho novo — a fila
+      `depoisDe: decisão` entrava no meio da resposta "Não" e o "Sim" aberto se perdia. E o
+      despacho roda o lote EM ORDEM: `conectar` e `criar_decisao` escreviam juntas no desenho
+- [x] 5.2 Três corridas seguidas do roteiro com 0 defeitos (o modelo varia: uma só não prova).
+      04/12, com o juiz mais duro (seta solta com folga proporcional, forma na divisa). Antes
+      disso, nove consertos achados nas corridas, cada um com teste ou portão: a seta acompanha a
+      raia que cresce (causa no bpmn-js: `makeSpace` sem `start`), correr junto custa pelo
+      comprimento, a forma solta vai para o meio da raia, "Não → Implementar" volta para o que
+      existe, a pergunta vira pergunta, "Tech lead revisa" vira "Revisar", `dentroDe` de raia vale
+      como raia, o aviso de passo repetido é por lugar, e a raia abre espaço para o rótulo.
+      Fica para a 7.2 o que o olho vê e o juiz não mede: cruzamentos e um passo inventado da
+      frase de abertura ("Trabalhar com OpenSpec e documentação")
+- [ ] 5.3 A mesma descrição por VOZ (`tools/injetar-fala.mjs` ou microfone de fixture), julgada pelo mesmo juiz.
+      Andamento (04/12): `montar-por-descricao.mjs --voz` com os WAVs de `tools/falas-do-roteiro.ps1`.
+      Duas corridas completas: uma com a estrutura inteira e 7 defeitos só de nome; outra com 19,
+      com passos soltos. O reconhecimento troca "Claude" por "Cloud" em todas (a `pronuncia` do
+      roteiro não bastou). Falta decidir com o dono o que fazer com o nome ouvido errado
 - [ ] 5.4 O desenho aprovado vira o diagrama do processo na proposta da base documental
 - [ ] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
       cheia, com cada passo explicado. Sem kit, Central nem cofre no material
@@ -78,3 +99,32 @@
 - [ ] 6.2 Quando o desenho errar por falha da ferramenta, o conserto vai para este repositório (o
       TCC), com teste e portão, como nestes blocos: a skill evolui o projeto ao usá-lo
 - [ ] 6.3 Primeiro uso: o fluxo da skill de chamadas que o dono construiu
+
+## 7. Legibilidade e escolha dos elementos: o tutor completa quem não conhece BPMN (pedido do dono, 04/12)
+
+> "a pessoa não vai conhecer o que é BPMN, então ela não sabe a melhor forma de representar isso,
+> ou quais elementos que ela vai usar" · "indicar para o usuário já na montagem como ele poderia
+> elaborar melhor esses pontos" · dono, 04/12
+
+- [x] 7.1 Pesquisa das boas práticas reconhecidas, cruzada com o acervo `knowledge/`, o prompt e o
+      juiz: `research-boas-praticas.md` (15 regras de leitura, 25 frases leigas → elemento, o que o
+      tutor faz calado × sugere, top 10). Protótipo das medidas em `tools/medir-legibilidade.mjs`
+- [ ] 7.2 Juiz: famílias novas, medidas antes do conserto — direção (seta que volta saindo de
+      tarefa é erro de fluxo), alinhamento na raia, cruzamento entre setas, salto de raia, junção
+      implícita e paralelo fechado por exclusivo, nome (infinitivo, evento sem nome, gateway sem
+      "?"), grau e tamanho. O roteiro declara `inicioNomeado` e os tipos de tarefa esperados
+- [ ] 7.3 (começou: pergunta com "?", nome sem quem faz e no infinitivo) Calado, pelo tutor: eventos de início e fim com nome de estado ("Task recebida"); tipo de
+      tarefa pela frase (sem ninguém pedir → serviço; no sistema → usuário; à mão → manual); caminho
+      feliz na mesma altura dentro da raia; junção onde os caminhos se encontram
+- [ ] 7.4 Sugerido ao aluno, no máximo uma vez por turno e no fim dele, em linguagem do processo e
+      com o padrão de deixar como está: ordem das raias pelas passagens, prazo da espera, a base
+      como depósito de dados, subprocesso quando passar de 10 passos. A política entra numa frase
+      curta do prompt estável (o teto é de 5400) e o resto nas descrições das ferramentas.
+      Começou: a decisão que volta direto para o passo de antes devolve `voltaSemPasso`, com a
+      chamada que põe o passo que falta ("ajusta e volta para a revisão")
+- [ ] 7.5 Ferramenta para o que se sugere: gatilho de evento (tempo, mensagem), evento de borda e
+      depósito de dados. Sem isso, o "tem prazo?" não tem como ser desenhado
+- [ ] 7.6 (começou: `knowledge/da-fala-ao-elemento.md`, 8 trechos) Verbetes novos no acervo, no formato de `knowledge/README.md`: a tradução da fala leiga
+      para o elemento, nomes de evento, junção e paralelo, depósito de dados, ordem das raias
+- [ ] 7.7 Prova: as corridas do roteiro continuam sem defeito com as famílias novas, e uma descrição
+      mais pobre (sem decisões nomeadas, sem papéis) sai legível e com as sugestões certas

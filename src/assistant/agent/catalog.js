@@ -395,7 +395,10 @@ export const FERRAMENTAS = Object.freeze([
         properties: {
           pergunta: {
             type: 'string',
-            description: 'O rótulo do gateway, do jeito que o aluno pergunta ("Componentes suficientes?").',
+            // 5.1: nas corridas de 04/12 o modelo inventou "Avaliar se é mudança nova" antes da pergunta.
+            // A tarefa antes do gateway é boa prática quando o aluno a DESCREVE (Silver): só não inventar.
+            description: 'O rótulo do gateway, do jeito que o aluno pergunta ("Componentes suficientes?"). '
+              + 'A pergunta É o gateway: só ponha uma tarefa antes dele ("Conferir…") se o aluno descreveu esse trabalho.',
           },
           raia: RAIA_DO_PASSO,
           depoisDe: {
@@ -431,7 +434,9 @@ export const FERRAMENTAS = Object.freeze([
                   type: 'string',
                   description:
                     'Id ou nome de um elemento que já existe onde o caminho termina (a volta de um '
-                    + 'laço: "volta para Revisar"). Com passos, o último liga nele; sem passos, a seta vai direto.',
+                    + 'laço: "volta para Revisar"). Com passos, o último liga nele; sem passos, a seta vai direto. '
+                    // 2 de 3 corridas de 04/12 desenharam "Não → Revisar" sem o "Ajustar" dito.
+                    + 'Trabalho dito antes de voltar ("ajusta e volta para X") é passo: passos [Ajustar…] e para: X.',
                 },
               },
               required: ['rotulo'],

@@ -7,6 +7,10 @@
     "Depois disso, nos dois casos, a pessoa implementa as tarefas da spec. A cada entrega o Claude registra o andamento na base, sem ninguém pedir. Aí pergunta: todas as tarefas foram concluídas? Se não, volta para implementar. Se sim, a pessoa valida a spec e abre o PR, e depois lança no Azure Boards com o link da spec.",
     "Por último, o tech lead revisa a entrega. Foi aceita? Se não, a pessoa ajusta o que foi pedido e volta para a revisão. Se sim, o Claude arquiva a spec e registra o fechamento na base, e o processo termina com a mudança documentada."
   ],
+  "pronuncia": {
+    "Claude": "Clód",
+    "Azure Boards": "Ájur Bórds"
+  },
   "esperado": {
     "raias": [
       "Pessoa",
@@ -17,7 +21,7 @@
     "fins": 1,
     "decisoes": 4,
     "tarefasMin": 11,
-    "tarefasMax":15,
+    "tarefasMax": 15,
     "raiaDe": {
       "Pessoa": [
         "Abrir OpenSpec",

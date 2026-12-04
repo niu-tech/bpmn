@@ -1130,7 +1130,9 @@ export function createAssistantSession({ credentials, onUpdate, deps = {} } = {}
           // que a escrita criou algo — e uma escrita que RECUSOU (ambiguidade) ou que só
           // pintou fazia a mensagem anunciar *"1 elementos"* sem ter desenhado nada.
           formasAntesDaFerramenta = formasAgora();
-          atividade = push({ role: 'tool', text: linhaDeInicio(nome), rodando: true, turn: turnSeq });
+          // A `chamada` fica na mensagem (fora do histórico do modelo, que só leva user/assistant):
+          // é o que deixa reproduzir uma corrida do juiz que saiu torta (04/12, setas juntas).
+          atividade = push({ role: 'tool', text: linhaDeInicio(nome), rodando: true, turn: turnSeq, chamada: { nome, entrada } });
           // Estado próprio: 'pronto' durante uma busca é mentira, e 'falando' também. E
           // escrever no desenho tem selo próprio: a espera é a mesma, o significado não.
           setState(escreveNoDesenho(nome) ? 'escrevendo' : 'tool', nome);
@@ -1199,6 +1201,7 @@ export function createAssistantSession({ credentials, onUpdate, deps = {} } = {}
                 ? Math.max(0, agora - construcao.base)
                 : construcao.elementos + 1;
               construcao.detalhes.push(linha);
+              (construcao.msg.chamadas ??= [construcao.msg.chamada]).push(atividade.chamada);
               construcao.msg.construcao = { elementos: construcao.elementos, detalhes: [...construcao.detalhes] };
               // Plural do número, e a palavra honesta quando o desenho não cresceu: duas
               // escritas que pintam ou que recusam não são "montando o processo".
