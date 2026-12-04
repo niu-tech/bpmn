@@ -1574,6 +1574,39 @@ CENARIOS.push({
 });
 
 /**
+ * O QUE O TUTOR DESENHA SE VE, e o que se baixa tem a cara da tela (2026-12-04).
+ *
+ * Os dois vieram da corrida do juiz: o tutor, aberto pela alavanca com o convite no ar, desenhou
+ * 24 elementos atras de "Seu processo comeca aqui"; e o "Exportar SVG" saia preto e branco,
+ * porque o tema mora no CSS da pagina e o saveSVG leva so as formas.
+ */
+CENARIOS.push({
+  nome: 'tutor com o convite no ar: o desenho aparece, e o SVG baixado sai com as cores da tela',
+  url: ALVO_BASE,
+  passos: [
+    `for (let i = 0; i < 40 && !document.querySelector('.pv'); i++) await new Promise((r) => setTimeout(r, 250));
+     if (!document.querySelector('.pv')) return { ok: false, erro: 'o convite nao apareceu' };
+     return { ok: true };`,
+    PREPARAR,
+    `const inicio = window.__bpmnAssist.desenho.nos.find((n) => n.tipo === 'StartEvent');
+     const r = await window.__bpmnAssist.ferramenta('criar_elemento', { tipo: 'Task', nome: 'Receber pedido', depoisDe: inicio && inicio.id });
+     await new Promise((res) => setTimeout(res, 300));
+     const conviteSumiu = !document.querySelector('.pv');
+     let pego = null; const orig = URL.createObjectURL;
+     URL.createObjectURL = (b) => { pego = b; return orig.call(URL, b); };
+     document.querySelector('#bz-save-svg').click();
+     for (let i = 0; i < 20 && !pego; i++) await new Promise((res) => setTimeout(res, 150));
+     URL.createObjectURL = orig;
+     const svg = pego ? await pego.text() : '';
+     const estilo = (/<style>([\\s\\S]*?)<\\/style>/.exec(svg) || [])[1] || '';
+     return {
+       ok: r && r.ok === true && conviteSumiu && /bizagi-task/.test(estilo) && /#EAF2FF|rgb\\(234, 242, 255\\)/i.test(estilo) && /class="[^"]*bizagi-task/.test(svg),
+       criou: r && r.ok, conviteSumiu, regras: (estilo.match(/\\{/g) || []).length,
+     };`,
+  ],
+});
+
+/**
  * ---------------------------------------------------------------- canal da pagina + candidatos
  *
  * SEM COTA e contra o bpmn-js de verdade. O socket e o duble (os frames sao copias do protocolo

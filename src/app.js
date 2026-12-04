@@ -35,6 +35,23 @@ async function fetchDiagram(url) {
   return res.text();
 }
 
+/**
+ * O SVG baixado com as cores da TELA. O tema (`bizagi-theme.css`) mora no CSS da página e o
+ * `saveSVG` do bpmn-js leva só as formas, com as classes (`bizagi-task`...) mas sem as regras:
+ * o arquivo saía preto e branco, diferente do que a pessoa via. As regras vão junto, no `<style>`.
+ */
+function comTema(svg) {
+  const regras = [];
+  for (const folha of document.styleSheets) {
+    let lista;
+    try { lista = folha.cssRules; } catch { continue; }
+    for (const r of lista) {
+      if (/bizagi-|^\.djs-(element|connection) \.djs-(visual|label)/.test(r.selectorText ?? "")) regras.push(r.cssText);
+    }
+  }
+  return svg.replace(/<svg\b[^>]*>/, (abre) => `${abre}<style><![CDATA[\n${regras.join("\n")}\n]]></style>`);
+}
+
 function downloadText(filename, text, mime = "application/xml") {
   const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -524,7 +541,7 @@ function bindFloatingToolbar(modeler) {
   btnSaveSvg?.addEventListener("click", async () => {
     try {
       const { svg } = await modeler.saveSVG();
-      downloadText("diagram.svg", svg, "image/svg+xml");
+      downloadText("diagram.svg", comTema(svg), "image/svg+xml");
     } catch (err) {
       console.error("Falha ao exportar SVG:", err);
       alert("Falha ao exportar SVG. Veja o console.");
@@ -642,6 +659,11 @@ function receberQuemChega(modeler, abertura, ajudante) {
   modeler.get("eventBus").on("commandStack.changed", () => {
     barra?.remover();
     barra = null;
+    // O convite e' opaco: com ele no ar, o tutor (aberto pela alavanca, que fica por cima dele)
+    // desenhava o processo inteiro ESCONDIDO. Medido na corrida do juiz de 2026-12-03: 24
+    // elementos atras de "Seu processo comeca aqui". Mexeu no diagrama, a pessoa tem de ver.
+    convite?.fechar();
+    convite = null;
   });
 
   function mostrarBarra(estado) {
