@@ -83,11 +83,20 @@
       como raia, o aviso de passo repetido é por lugar, e a raia abre espaço para o rótulo.
       Fica para a 7.2 o que o olho vê e o juiz não mede: cruzamentos e um passo inventado da
       frase de abertura ("Trabalhar com OpenSpec e documentação")
-- [ ] 5.3 A mesma descrição por VOZ (`tools/injetar-fala.mjs` ou microfone de fixture), julgada pelo mesmo juiz.
+- [x] 5.3 A mesma descrição por VOZ (`tools/injetar-fala.mjs` ou microfone de fixture), julgada pelo mesmo juiz.
       Andamento (04/12): `montar-por-descricao.mjs --voz` com os WAVs de `tools/falas-do-roteiro.ps1`.
       Duas corridas completas: uma com a estrutura inteira e 7 defeitos só de nome; outra com 19,
       com passos soltos. O reconhecimento troca "Claude" por "Cloud" em todas (a `pronuncia` do
       roteiro não bastou). Falta decidir com o dono o que fazer com o nome ouvido errado
+      Decidido (dono, 04/12): corrigir na conversa. O roteiro tem `correcaoDigitada`, um turno
+      digitado depois das falas ("as raias são Pessoa do time, Claude e Tech lead…"), e nas duas
+      corridas seguintes o tutor renomeou "Cloud" para "Claude" sozinho. Elas acharam o defeito
+      que sobrava: fila e decisão pedidas SEM `depoisDe` nasciam soltas. Agora o passo sem âncora
+      segue de onde o processo parou, e os caminhos que pararam juntam nele.
+      Fechada (04/12): mais quatro consertos achados por voz (âncora velha no mesmo lote, `dentroDe`
+      de raia com âncora, `dentroDe` dentro do passo, `conectar` da decisão com caminho aberto leva
+      a resposta). As três últimas corridas: 0, 1 e 0 defeitos (`artifacts/descricao/voz-2..4`). O 1
+      foi o modelo dizer "adicionei a revisão" sem criar o passo: vai para a 7.2.
 - [ ] 5.4 O desenho aprovado vira o diagrama do processo na proposta da base documental
 - [ ] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
       cheia, com cada passo explicado. Sem kit, Central nem cofre no material
@@ -112,7 +121,10 @@
 - [ ] 7.2 Juiz: famílias novas, medidas antes do conserto — direção (seta que volta saindo de
       tarefa é erro de fluxo), alinhamento na raia, cruzamento entre setas, salto de raia, junção
       implícita e paralelo fechado por exclusivo, nome (infinitivo, evento sem nome, gateway sem
-      "?"), grau e tamanho. O roteiro declara `inicioNomeado` e os tipos de tarefa esperados
+      "?"), grau e tamanho. O roteiro declara `inicioNomeado` e os tipos de tarefa esperados.
+      (começou, 04/12: família «ordem», com `alcanca` e `naoAlcanca` no roteiro — o caminho "Sim"
+      passando por "Retomar" saía sem nenhum defeito que falasse dele). Falta: «dito e não
+      desenhado» — a fala do tutor nomeia um passo que não existe no desenho (corrida por voz 3)
 - [ ] 7.3 (começou: pergunta com "?", nome sem quem faz e no infinitivo) Calado, pelo tutor: eventos de início e fim com nome de estado ("Task recebida"); tipo de
       tarefa pela frase (sem ninguém pedir → serviço; no sistema → usuário; à mão → manual); caminho
       feliz na mesma altura dentro da raia; junção onde os caminhos se encontram

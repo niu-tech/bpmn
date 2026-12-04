@@ -11,6 +11,7 @@
     "Claude": "Clód",
     "Azure Boards": "Ájur Bórds"
   },
+  "correcaoDigitada": "O nome que você ouviu como Cloud é Claude: a raia de quem confere, cadastra e registra na base se chama Claude. Corrige no desenho, só o nome da raia.",
   "esperado": {
     "raias": [
       "Pessoa",
@@ -41,6 +42,54 @@
       "Tech lead": [
         "Revisar"
       ]
-    }
+    },
+    "alcanca": [
+      [
+        "Cadastrar",
+        "Implementar"
+      ],
+      [
+        "Acrescentar",
+        "Implementar"
+      ],
+      [
+        "Retomar",
+        "Implementar"
+      ],
+      [
+        "Registrar andamento",
+        "Validar"
+      ],
+      [
+        "Azure Boards",
+        "Revisar"
+      ],
+      [
+        "Ajustar",
+        "Revisar"
+      ],
+      [
+        "Revisar",
+        "Arquivar"
+      ]
+    ],
+    "naoAlcanca": [
+      [
+        "Abrir OpenSpec",
+        "Retomar"
+      ],
+      [
+        "Acrescentar",
+        "Retomar"
+      ],
+      [
+        "Retomar",
+        "Acrescentar"
+      ],
+      [
+        "Retomar",
+        "Abrir OpenSpec"
+      ]
+    ]
   }
 }

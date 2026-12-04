@@ -962,3 +962,22 @@ guardado em lugar nenhum"*.
   pronta, o juiz fechava o microfone antes de ele abrir, e ele abria depois com o silêncio do
   microfone falso no meio da fala injetada. O juiz espera abrir para fechar. Outras 2 quedas foram
   edição do `src` com a corrida rodando (o webpack recarrega a página). **Fechado.**
+- **Passo pedido sem `depoisDe` nascia solto** (corridas por voz de 04/12): o início ficava sem
+  saída, "Cadastrar" não seguia para a decisão seguinte e os dois caminhos de "É uma mudança nova?"
+  não chegavam em "Implementar". Agora, sem âncora, o passo segue da ponta solta do processo (o
+  passo com entrada e sem saída, ou o início sem saída), e as outras pontas juntam nele; ancorado
+  numa decisão, os caminhos dela que pararam juntam nele. Forma isolada e início novo ficam fora.
+  **Fechado.**
+- **O juiz não via a ordem** (corrida por voz 2): o caminho "Sim" passava por "Retomar" e todo
+  passo tinha entrada, saída e raia certa. Família «ordem» no juiz, declarada no roteiro.
+  **Fechado.**
+- **Âncora velha no mesmo lote** (corrida por voz 2 de 04/12): o modelo mandou "Receber" e
+  "Conferir" juntos, os dois depois do início, e "Conferir" entrou antes de "Receber". Se a saída
+  da âncora é uma fila que o tutor criou há menos de 60 s e que termina solta, o passo vai para o
+  fim dela; o resultado diz `ancoraPedida`. **Fechado.**
+- **`dentroDe` uma raia com âncora, no elemento avulso e dentro do passo da fila**: era ignorado,
+  e "Revisar" e "Implementar" caíam na raia da âncora. O teste antigo da fila não discriminava
+  (a âncora já estava na raia pedida); os três testes agora pedem a OUTRA raia. **Fechado.**
+- **Correção do nome ouvido errado**: a frase genérica ("confere os nomes…"), com OpenSpec junto,
+  fez o modelo renomear oito passos e esquecer a raia. A frase específica, como diria quem olha a
+  tela ("o nome que você ouviu como Cloud é Claude"), renomeia a raia nas duas corridas.

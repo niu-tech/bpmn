@@ -202,7 +202,9 @@ export const FERRAMENTAS = Object.freeze([
         'Cria um elemento no diagrama do aluno. Passe depoisDe com o id de um elemento que já '
         + 'existe sempre que der: assim o novo nasce posicionado E já ligado ao anterior, que é '
         + 'o que o aluno quer quando diz "uma tarefa depois do início". Sem depoisDe o elemento '
-        + 'nasce solto, e aí ele precisa de um lugar: num diagrama com mais de um pool a '
+        + 'segue de onde o processo parou (o passo sem saída; vários juntam nele, e o resultado '
+        + 'diz em seguiuDe e juntou). Num diagrama sem ponta solta ele nasce solto, e aí precisa '
+        + 'de um lugar: num diagrama com mais de um pool a '
         + 'ferramenta recusa com sem_lugar e devolve os nomes — pergunte ao aluno em qual e '
         + 'repita com dentroDe. Para pôr o elemento NO MEIO de uma sequência que já existe, use '
         + 'entre com os dois ids: depoisDe num elemento que já tem sucessor cria um RAMO '
@@ -305,7 +307,8 @@ export const FERRAMENTAS = Object.freeze([
           },
           depoisDe: {
             type: 'string',
-            description: 'Id do elemento de onde a fila continua. Use o id do contexto ou da busca.',
+            description: 'Id do elemento de onde a fila continua. Use o id do contexto ou da busca. '
+              + 'Sem ele, a fila segue de onde o processo parou.',
           },
           dentroDe: {
             type: 'string',
@@ -403,7 +406,7 @@ export const FERRAMENTAS = Object.freeze([
           raia: RAIA_DO_PASSO,
           depoisDe: {
             type: 'string',
-            description: 'Id do elemento de onde a decisão sai. Sem ele a decisão nasce solta.',
+            description: 'Id do elemento de onde a decisão sai. Sem ele, a decisão segue de onde o processo parou.',
           },
           tipo: {
             type: 'string',

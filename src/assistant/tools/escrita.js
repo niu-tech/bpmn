@@ -236,6 +236,8 @@ export function criarExecutoresDeEscrita({
   const chave = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
   // Os passos que o tutor criou há pouco, e os gêmeos já avisados uma vez (ver criar_elemento).
   const criadosAgora = new Map();
+  /** Id → quando o tutor criou, para reconhecer a âncora velha (abaixo). */
+  const nascidos = new Map();
   const avisados = new Set();
   /**
    * CAMINHOS ABERTOS (D3): "se sim, segue direto" dito ANTES do passo seguinte existir. O caminho
@@ -250,6 +252,39 @@ export function criarExecutoresDeEscrita({
    */
   const setaEntre = (origem, destino) => acesso.entradasESaidas(origem.id).saidas
     .find((f) => String(f.type) === 'bpmn:SequenceFlow' && f.target?.id === destino.id) ?? null;
+
+  /**
+   * ONDE O PROCESSO PAROU: passo sem saída de sequência (o fim e a decisão com caminho aberto
+   * ficam fora: um termina, a outra já liga sozinha). Nas corridas por voz de 04/12 o modelo
+   * pediu filas e decisões SEM `depoisDe` e tudo nasceu solto: o início sem saída, "Cadastrar"
+   * e os dois caminhos de "É uma mudança nova?" sem seguir para "Implementar".
+   */
+  const semSaida = (e) => e && !e.labelTarget
+    && /Task|Event|Gateway|SubProcess|CallActivity/.test(String(e.type))
+    && !/EndEvent|BoundaryEvent/.test(String(e.type))
+    && !abertos.some((a) => a.decisao === e.id)
+    && !acesso.entradasESaidas(e.id).saidas.some((f) => String(f.type) === 'bpmn:SequenceFlow');
+  const poolDe = (e) => { let p = e; while (p && String(p.type) !== 'bpmn:Participant') p = p.parent; return p ?? null; };
+  /** As pontas soltas do processo, na ordem em que nasceram; com raia dita, só as do mesmo pool. */
+  // Forma ISOLADA (sem entrada nem saída) não é onde o processo parou: é o que o aluno deixou de
+  // lado, e ligar nela seria palpite. Ponta é o fim de um caminho, ou o início que ainda não saiu.
+  const pontasSoltas = (lugar) => acesso.elementos()
+    .filter((e) => semSaida(e) && (!lugar || poolDe(e) === poolDe(lugar))
+      && (String(e.type) === 'bpmn:StartEvent' || acesso.entradasESaidas(e.id).entradas.length));
+  /** As pontas soltas que saem de uma decisão: os caminhos dela que pararam ("cadastra e segue"). */
+  const soltasDepoisDe = (gw) => {
+    const achadas = [];
+    const vistos = new Set([gw.id]);
+    const fila = acesso.entradasESaidas(gw.id).saidas.map((f) => f.target);
+    while (fila.length) {
+      const e = fila.shift();
+      if (!e || vistos.has(e.id)) continue;
+      vistos.add(e.id);
+      if (semSaida(e)) achadas.push(e);
+      for (const f of acesso.entradasESaidas(e.id).saidas) fila.push(f.target);
+    }
+    return achadas;
+  };
 
   /**
    * Por id ou pelo NOME, como o aluno fala ("volta para Revisar entrega"). O nome é o que serve
@@ -382,9 +417,61 @@ export function criarExecutoresDeEscrita({
       const anterior = nomesEntre.length ? exigirElemento(nomesEntre[0], 'entre[0]') : null;
       const seguinte = nomesEntre.length ? exigirElemento(nomesEntre[1], 'entre[1]') : null;
 
-      const ancora = !anterior && depoisDe ? exigirElemento(depoisDe, 'depoisDe') : null;
+      let ancora = !anterior && depoisDe ? exigirElemento(depoisDe, 'depoisDe') : null;
       const dentro = !anterior && !ancora && dentroDe ? exigirElemento(dentroDe, 'dentroDe') : null;
-      const faixa = exigirRaia(raia);
+      let faixa = exigirRaia(raia);
+      // `dentroDe` uma RAIA junto da âncora é a raia dita (corrida por voz 2 de 04/12: "Revisar"
+      // com dentroDe = raia do Tech lead caiu na raia da pessoa). Igual à fila.
+      if (!faixa && dentroDe && (anterior || ancora)) {
+        try { const l = exigirElemento(dentroDe); if (String(l.type) === 'bpmn:Lane') faixa = l; } catch { /* dentroDe errado: a âncora manda */ }
+      }
+
+      /**
+       * SEGUE DE ONDE PAROU. Sem âncora, o passo novo é o próximo do processo: nasce depois da
+       * ponta solta, e as outras pontas soltas juntam nele ("nos dois casos, a pessoa implementa").
+       * Ancorado numa decisão, os caminhos dela que pararam juntam nele ("se não, cadastra e segue").
+       * Caminho aberto à espera tem a vez: ele liga sozinho, e as pontas só juntam.
+       * ponytail: ancorado num passo comum, as pontas irmãs NÃO juntam — o modelo pode continuar
+       * só um caminho agora e o outro depois; juntar ali é palpite.
+       */
+      /**
+       * ÂNCORA VELHA. Duas chamadas no mesmo lote não conhecem o id uma da outra, e o modelo repete
+       * a âncora: "Receber" depois do início e "Conferir" também depois do início (corrida por voz
+       * 2 de 04/12). Encadear punha "Conferir" ANTES de "Receber". Se a saída da âncora é uma fila
+       * que o tutor acabou de criar e que termina solta, o passo novo vai para o fim dela.
+       * ponytail: 60 s e só fila sem bifurcação; inserir de propósito ali continua com `entre`.
+       */
+      let ancoraPedida = null;
+      if (ancora && !comoRamo && !/Gateway/.test(String(ancora.type))) {
+        const saiSeq = (e) => acesso.entradasESaidas(e.id).saidas.filter((f) => String(f.type) === 'bpmn:SequenceFlow');
+        let p = ancora;
+        const vistos = new Set([ancora.id]);
+        for (let s = saiSeq(p); s.length === 1; s = saiSeq(p)) {
+          const t = s[0].target;
+          if (!t || vistos.has(t.id) || !(Date.now() - (nascidos.get(t.id) ?? -Infinity) < 60000)) break;
+          vistos.add(t.id);
+          p = t;
+        }
+        if (p !== ancora && !saiSeq(p).length && !/Gateway/.test(String(p.type))) { ancoraPedida = ancora; ancora = p; }
+      }
+
+      let juntar = [];
+      if (!anterior && !comoRamo) {
+        if (ancora && /Gateway/.test(String(ancora.type))) juntar = soltasDepoisDe(ancora);
+        // Um início novo é começo, não continuação: nasce solto como sempre.
+        else if (!ancora && tipoBpmn !== 'bpmn:StartEvent' && (!dentro || /Lane|Participant/.test(String(dentro.type)))) {
+          /**
+           * Com caminho aberto à espera, o passo novo é o CONTEÚDO daquele caminho, não o que vem
+           * depois da decisão: juntar as pontas ali fez o "Sim" passar por "Retomar" (corrida por
+           * voz de 04/12, "Retomar" pedido solto com o "Não" aberto). Nada junta.
+           */
+          juntar = abertos.length ? [] : pontasSoltas(faixa ?? dentro);
+          if (juntar.length) {
+            ancora = juntar.pop();
+            faixa = faixa ?? dentro;
+          }
+        }
+      }
 
       const retratoAntes = retrato();
 
@@ -540,6 +627,7 @@ export function criarExecutoresDeEscrita({
         throw nomeado(ERROS_ESCRITA.NAO_MUDOU, `o elemento nasceu sem o nome "${rotuloPedido}"`);
       }
 
+      nascidos.set(confirmado.id, Date.now());
       if (rotuloPedido) criadosAgora.set(`${tipoBpmn}|${chave(rotuloPedido)}`, { id: confirmado.id, em: Date.now() });
       const caminhoAbertoLigado = [];
       for (const a of abertos.splice(0)) {
@@ -551,9 +639,20 @@ export function criarExecutoresDeEscrita({
           if (c && acesso.porId(c.id)) caminhoAbertoLigado.push({ decisao: a.decisao, rotulo: a.rotulo });
         } catch { /* a regra do BPMN recusou: o caminho segue aberto no desenho, e o fato diz */ }
       }
+      const juntou = [];
+      for (const s of juntar) {
+        if (s.id === confirmado.id || !acesso.porId(s.id)) continue;
+        try {
+          if (setaEntre(s, confirmado) ?? acesso.ligar({ de: s, para: confirmado })) juntou.push(resumir(s));
+        } catch { /* a regra do BPMN recusou (outro pool): a ponta segue solta, e a leitura mostra */ }
+      }
       const { entradas, saidas } = acesso.entradasESaidas(confirmado.id);
       return {
         criado: resumir(confirmado),
+        // O que veio de onde o processo parou, sem o modelo pedir: dito, para ele não ligar de novo.
+        ...((!depoisDe || ancoraPedida) && ancora ? { seguiuDe: resumir(ancora) } : {}),
+        ...(ancoraPedida ? { ancoraPedida: resumir(ancoraPedida) } : {}),
+        ...(juntou.length ? { juntou } : {}),
         // Quando há âncora o bpmn-js cria a ligação junto. Dizer isso evita o agente ligar de novo.
         ligadoA: ancora ? resumir(ancora) : null,
         ...(caminhoAbertoLigado.length ? { caminhoAbertoLigado } : {}),
@@ -606,6 +705,9 @@ export function criarExecutoresDeEscrita({
       }
 
       // Raia errada recusa ANTES de desenhar: metade da fila na tela e a outra recusada é pior.
+      // A raia dita como `dentroDe` DENTRO do passo (corrida por voz de 04/12) é a raia do passo.
+      const ehRaia = (id) => { try { return String(exigirElemento(id).type) === 'bpmn:Lane'; } catch { return false; } };
+      for (const p of lista) if (p.raia == null && p.dentroDe && ehRaia(p.dentroDe)) p.raia = p.dentroDe;
       for (const p of lista) exigirRaia(p.raia);
       /**
        * `dentroDe` uma RAIA, junto de `depoisDe`: o modelo disse a raia por ali (corrida 1 de
@@ -1090,9 +1192,20 @@ export function criarExecutoresDeEscrita({
         // faria o agente afirmar uma ligação que não existe no desenho.
         throw nomeado(ERROS_ESCRITA.CONEXAO_INVALIDA, `${de} -> ${para}`);
       }
+      /**
+       * Ligar À MÃO a decisão que tem caminho aberto É esse caminho: a seta leva a resposta. Na
+       * corrida por voz de 04/12, "Não → Implementar" ligado assim saiu sem resposta escrita.
+       */
+      const aberto = abertos.findIndex((a) => a.decisao === origem.id);
+      let resposta = null;
+      if (aberto >= 0) {
+        resposta = abertos.splice(aberto, 1)[0].rotulo;
+        if (!nomeDe(conexao)) acesso.renomear({ el: conexao, nome: resposta });
+      }
 
       return {
         ligou: { de: resumir(origem), para: resumir(destino) },
+        ...(resposta ? { resposta } : {}),
         // `SequenceFlow` ou `MessageFlow`: quem decidiu foi a regra do BPMN dentro do bpmn-js.
         tipoDaLigacao: tipoCurto(conexao.type),
         id: conexao.id,

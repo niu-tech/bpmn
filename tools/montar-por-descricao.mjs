@@ -270,14 +270,30 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
     if (vistas.has(k)) defeitos.push({ tipo: 'repetida', onde: nome(f.id), porque: `o mesmo passo ja' existe: "${vistas.get(k)}"` });
     else vistas.set(k, f.nome);
   }
+  // Por palavras, sem acento; e "open spec" e' "OpenSpec" (a voz separa o que se escreve junto).
+  const achar = (trecho) => nos.find((x) => {
+    const tem = new Set(palavras(x.nome));
+    return palavras(trecho).every((p) => tem.has(p)) || palavras(x.nome).join('').includes(palavras(trecho).join(''));
+  });
   // Quem faz o que: a tarefa cujo nome casa com o trecho tem de estar na raia dita.
   for (const [raia, trechos] of Object.entries(esperado.raiaDe ?? {})) for (const trecho of trechos) {
     // Por PALAVRAS, sem acento: "Abrir OpenSpec" e' "Abrir a OpenSpec no repositorio". O trecho
     // literal dava "nenhum elemento" para um desenho certo (2026-12-03) - mentira do instrumento.
-    const f = nos.find((x) => { const tem = new Set(palavras(x.nome)); return palavras(trecho).every((p) => tem.has(p)); });
+    const f = achar(trecho);
     if (!f) { defeitos.push({ tipo: 'esperado', onde: `"${trecho}"`, porque: 'nenhum elemento com esse nome' }); continue; }
     const onde = Object.entries(porRaia).find(([, quem]) => quem.includes(f.nome))?.[0];
     if (!(onde ?? '').toLowerCase().includes(raia.toLowerCase())) defeitos.push({ tipo: 'raia', onde: nome(f.id), porque: `esta em "${onde}", e quem faz e' "${raia}"` });
+  }
+  // A ORDEM do processo: "B vem depois de A" (alcanca) e "B nunca vem depois de A" (naoAlcanca).
+  // Sem isto, o caminho "Sim" passando por "Retomar" (corrida por voz 2, 04/12) saiu com 3 defeitos
+  // que nao falavam dele: todo passo tinha entrada, saida e raia certa, e o processo estava errado.
+  const depois = (de) => { const vistos = new Set(); const fila = seq.filter((s) => s.de === de.id).map((s) => s.para);
+    while (fila.length) { const id = fila.shift(); if (vistos.has(id)) continue; vistos.add(id); fila.push(...seq.filter((s) => s.de === id).map((s) => s.para)); }
+    return vistos; };
+  for (const [chave, deveIr] of [['alcanca', true], ['naoAlcanca', false]]) for (const [a, b] of esperado[chave] ?? []) {
+    const fa = achar(a); const fb = achar(b);
+    if (!fa || !fb) continue; // o nome que falta ja' e' defeito do raiaDe
+    if (depois(fa).has(fb.id) !== deveIr) defeitos.push({ tipo: 'ordem', onde: `${nome(fa.id)} -> ${nome(fb.id)}`, porque: deveIr ? 'nao se chega de um ao outro pelas setas' : 'o caminho passa por um passo de outro caminho' });
   }
   // Seta por cima de seta: 6 pontos colados (~36 px) ja' escondem uma das duas.
   for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) {
@@ -378,7 +394,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     micSemCauda: true,
     shot: `${pasta}/tela.png`,
     passos: bpmn ? [RESTAURAR(readFileSync(bpmn, 'utf8')), COLHER]
-      : [CONECTAR(chave, voz), ...roteiro.turnos.map((t, i) => TURNO(t, falas?.[i] ?? null)), COLHER],
+      : [CONECTAR(chave, voz), ...roteiro.turnos.map((t, i) => TURNO(t, falas?.[i] ?? null)),
+        // 5.3, decisão do dono (04/12): o nome que a voz ouve errado ("Claude" vira "Cloud") se
+        // corrige NA CONVERSA, digitado, como faria quem vê o nome na tela; falado, sairia errado de novo.
+        ...(voz && roteiro.correcaoDigitada ? [TURNO(roteiro.correcaoDigitada)] : []), COLHER],
     onPasso: (p, i) => console.log(`passo ${i}: ${p.erro ? `ERRO ${p.erro}` : JSON.stringify(p.valor?.setas ? { colhido: true } : p.valor).slice(0, 700)}`),
   });
 
