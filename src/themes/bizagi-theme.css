@@ -2,7 +2,11 @@
    Bizagi-like Theme for bpmn-js (Marker + CSS Styling)
    ===================================================== */
 
-#canvas { height: 100vh; }
+/* Fundo CLARO declarado: sem ele a pagina e' transparente, e num navegador em modo escuro o pool
+   branco aparecia cercado de preto (visto pelo dono no navegador do app, 2026-12-04). */
+:root { color-scheme: light; }
+html, body { background: #fff; }
+#canvas { height: 100vh; background: #fff; }
 
 /* ===== Base visual ===== */
 

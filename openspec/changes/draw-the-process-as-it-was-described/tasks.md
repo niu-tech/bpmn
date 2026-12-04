@@ -40,10 +40,28 @@
       (adiantada no bloco 2: era o que faltava para a família "raia" chegar a zero)
 - [ ] 4.3 Medir o rótulo cortado e consertar pelo menor caminho (altura da raia ou posição)
 - [ ] 4.4 Portões no navegador para os três; ao vivo, "seta" e "rotulo" a zero
+- [x] 4.5 Fundo do modelador declarado claro: num navegador em modo escuro o pool aparecia cercado
+      de preto (visto pelo dono no navegador do app, 04/12)
+- [ ] 4.6 Conferir a IMAGEM de cada corrida, não só o número do juiz: o dono viu linha por cima de
+      tarefa, linha dentro de gateway e texto sobre texto. O que o olho achar e o juiz não contar
+      vira regra do juiz antes de consertar
 
 ## 5. Prompt e prova final (D6)
 
-- [ ] 5.1 A linha de domínio sobre "segue direto" e "volta para", com o teto do tier medido
+- [x] 5.0 O roteiro começa como o dono define o processo: a pessoa recebe uma task e pega o
+      projeto para trabalhar (04/12)
+- [ ] 5.1 A linha de domínio sobre "segue direto" e "volta para", com o teto do tier medido; e a
+      pergunta da decisão é o gateway, sem tarefa "Avaliar…" antes dela (corrida de 04/12)
 - [ ] 5.2 Três corridas seguidas do roteiro com 0 defeitos (o modelo varia: uma só não prova)
 - [ ] 5.3 A mesma descrição por VOZ (`tools/injetar-fala.mjs` ou microfone de fixture), julgada pelo mesmo juiz
 - [ ] 5.4 O desenho aprovado vira o diagrama do processo na proposta da base documental
+- [ ] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
+      cheia, com cada passo explicado. Sem kit, Central nem cofre no material
+
+## 6. A skill de representar processo, no kit (pedido do dono, 04/12)
+
+- [ ] 6.1 Skill no kit (`kit-de-trabalho`) que recebe a descrição de um fluxo, monta o desenho pelo
+      tutor DO SITE e confere com o juiz, corrida após corrida, até sair sem defeito
+- [ ] 6.2 Quando o desenho errar por falha da ferramenta, o conserto vai para este repositório (o
+      TCC), com teste e portão, como nestes blocos: a skill evolui o projeto ao usá-lo
+- [ ] 6.3 Primeiro uso: o fluxo da skill de chamadas que o dono construiu
