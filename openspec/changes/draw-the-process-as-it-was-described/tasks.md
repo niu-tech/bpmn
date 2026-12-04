@@ -97,9 +97,19 @@
       de raia com âncora, `dentroDe` dentro do passo, `conectar` da decisão com caminho aberto leva
       a resposta). As três últimas corridas: 0, 1 e 0 defeitos (`artifacts/descricao/voz-2..4`). O 1
       foi o modelo dizer "adicionei a revisão" sem criar o passo: vai para a 7.2.
-- [ ] 5.4 O desenho aprovado vira o diagrama do processo na proposta da base documental
-- [ ] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
+- [x] 5.4 O desenho aprovado vira o diagrama do processo na proposta da base documental
+      Feito (04/12): o desenho da corrida 3 por texto (0 defeitos, nomes como foram ditos) entrou na
+      "Visão de processo" do `design.md` da minuta, com `.bpmn`, `.svg` e `.png`, conferido seta por
+      seta com a tabela de 13 passos (as 23 setas batem). Diferenças de forma anotadas lá: raia
+      "Tech lead" em vez de "Quem aceita", o passo 13 em duas tarefas, início sem nome. A minuta
+      segue válida no modo estrito (CLI 1.3.1). A confirmação do tech lead é a tarefa 1.10 dela.
+- [x] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
       cheia, com cada passo explicado. Sem kit, Central nem cofre no material
+      Feito (04/12): `openspec/apresentacoes/processo-do-time.html` (gerado por
+      `tools/apresentacao-processo-do-time.mjs`), publicado como página privada para o dono
+      compartilhar. Percorre as 17 paradas (13 passos e 4 decisões) com setas do teclado, acende a
+      parada no desenho e explica cada uma; tela cheia e "ver inteiro". Conferido a 1400 px e no
+      celular, claro e escuro.
 
 ## 6. A skill de representar processo, no kit (pedido do dono, 04/12)
 
