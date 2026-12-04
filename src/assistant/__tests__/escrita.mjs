@@ -1610,7 +1610,7 @@ testAsync('os TETOS da decisao: caminhos e total de elementos', async () => {
     () => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos: gordo }),
     new RegExp(`muitos_passos.*${TETO_DE_PASSOS}`),
   );
-  // Caminho sem passo nenhum tambem nao e caminho.
+  // Caminho sem passo, sem `para` e sem `depois` nao leva a lugar nenhum (D3).
   await assert.rejects(
     () => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos: [{ rotulo: 'Sim', passos: [] }] }),
     /tipo_invalido/,
@@ -1638,6 +1638,95 @@ testAsync('UMA tela no fim, os caminhos contados pelo DESENHO e o desfazer da ar
   assert.match(r.tela, /4 formas/);
   // O `quantos` de `desfazer` cobre a arvore inteira: tres elementos, no minimo tres comandos.
   assert.ok(r.comandos >= 3, `a arvore custou ${r.comandos} comandos`);
+});
+
+/* ---------------------------------------------------------------- caminho que nao cria nada (D3)
+ * Medido no juiz de 2026-12-03: "se sim, segue direto" virava uma tarefa "Seguir fluxo", e
+ * "volta para implementar" virava uma segunda "Implementar tarefas da spec".
+ */
+
+const tarefas = (acesso) => acesso.elementos().filter((e) => String(e.type) === 'bpmn:Task').map((e) => e.businessObject?.name);
+const saidaRotulada = (acesso, de, rotulo) => acesso.entradasESaidas(de).saidas.find((f) => f.businessObject?.name === rotulo);
+
+testAsync('D3: "se sim, segue direto" nao cria tarefa -- a seta Sim vai ao primeiro passo de depois', async () => {
+  const { exec, acesso } = comInicio();
+  const r = await exec.criar_decisao({
+    pergunta: 'Projeto ja esta na base?',
+    depoisDe: 'StartEvent_1',
+    caminhos: [
+      { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Cadastrar projeto' }] },
+      { rotulo: 'Sim', passos: [] },
+    ],
+    depois: [{ tipo: 'Task', nome: 'Implementar' }, { tipo: 'EndEvent', nome: 'Pronto' }],
+  });
+
+  assert.equal(r.parou, null);
+  assert.deepEqual(tarefas(acesso).sort(), ['Cadastrar projeto', 'Implementar']);
+  const implementar = r.depois[0].id;
+  assert.equal(saidaRotulada(acesso, r.decisao.id, 'Sim')?.target?.id, implementar);
+  // O caminho com passos termina na junção, e a junção continua a fila.
+  assert.equal(acesso.entradasESaidas(r.caminhos[0].criados[0].id).saidas[0]?.target?.id, implementar);
+  assert.equal(acesso.entradasESaidas(implementar).saidas[0]?.target?.id, r.depois[1].id);
+  assert.equal(r.caminhosDaDecisao, 2);
+  assert.equal(r.rotulados, 2);
+});
+
+testAsync('D3: "se nao, volta para X" liga em X pelo NOME e nao repete X', async () => {
+  const { exec, acesso } = comInicio();
+  const revisar = (await exec.criar_elemento({ tipo: 'Task', nome: 'Revisar entrega', depoisDe: 'StartEvent_1' })).criado.id;
+  const r = await exec.criar_decisao({
+    pergunta: 'Foi aceita?',
+    depoisDe: revisar,
+    caminhos: [
+      { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Ajustar' }], para: 'revisar entrega' },
+      { rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Arquivar' }] },
+    ],
+  });
+
+  assert.equal(r.parou, null);
+  assert.equal(tarefas(acesso).filter((n) => n === 'Revisar entrega').length, 1);
+  const ajustar = r.caminhos[0].criados[0].id;
+  assert.equal(acesso.entradasESaidas(ajustar).saidas[0]?.target?.id, revisar);
+  assert.equal(r.caminhos[0].ligadoA.id, revisar);
+});
+
+testAsync('D3: caminho vazio com para so liga; todos vazios abrem a juncao pela propria decisao', async () => {
+  const { exec, acesso } = comInicio();
+  const revisar = (await exec.criar_elemento({ tipo: 'Task', nome: 'Revisar', depoisDe: 'StartEvent_1' })).criado.id;
+  const antes = tarefas(acesso).length;
+  const r = await exec.criar_decisao({
+    pergunta: 'Tudo certo?',
+    depoisDe: revisar,
+    caminhos: [{ rotulo: 'Sim', passos: [] }, { rotulo: 'Nao', passos: [], para: revisar }],
+    depois: [{ tipo: 'EndEvent', nome: 'Fim' }],
+  });
+
+  assert.equal(r.parou, null);
+  assert.equal(tarefas(acesso).length, antes, 'criou tarefa num caminho vazio');
+  assert.equal(saidaRotulada(acesso, r.decisao.id, 'Sim')?.target?.id, r.depois[0].id);
+  assert.equal(saidaRotulada(acesso, r.decisao.id, 'Nao')?.target?.id, revisar);
+
+  // `ramificar` com `para`, sozinho: nada criado, a seta rotulada existe.
+  const gw = (await exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'De novo?', depoisDe: r.depois[0].id })).criado.id;
+  const n = acesso.elementos().length;
+  const ramo = await exec.ramificar({ decisao: gw, rotulo: 'Sim', para: 'Revisar' });
+  assert.equal(ramo.criado, null);
+  assert.equal(ramo.ligou.id, revisar);
+  assert.equal(saidaRotulada(acesso, gw, 'Sim')?.target?.id, revisar);
+  assert.equal(acesso.elementos().filter((e) => !e.waypoints && !e.labelTarget).length,
+    acesso.elementos().slice(0, n).filter((e) => !e.waypoints && !e.labelTarget).length);
+});
+
+testAsync('D3: para que nao existe recusa com nome; nome repetido pede o id', async () => {
+  const { exec } = comInicio();
+  const gw = (await exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'Ok?', depoisDe: 'StartEvent_1' })).criado.id;
+  await assert.rejects(() => exec.ramificar({ decisao: gw, rotulo: 'Nao', para: 'Fantasma' }), /elemento_nao_encontrado.*Fantasma/);
+});
+
+testAsync('gemeo de pool: o mesmo nome duas vezes recusa e devolve o id do que existe', async () => {
+  const { exec } = comInicio();
+  const p = await exec.criar_pool({ nome: 'Time INFIS' });
+  await assert.rejects(() => exec.criar_pool({ nome: 'time infis' }), new RegExp(`ja_existe.*${p.criado?.id ?? p.pool?.id ?? ''}`));
 });
 
 /* ---------------------------------------------------------------- catálogo */

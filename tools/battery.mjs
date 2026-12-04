@@ -1574,6 +1574,56 @@ CENARIOS.push({
 });
 
 /**
+ * D3 contra o bpmn-js de verdade: "segue direto" e "volta para X" nao criam tarefa, e o
+ * `comandos` da decisao e' o `quantos` que tira tudo de volta.
+ */
+CENARIOS.push({
+  nome: 'caminho que nao cria nada: segue direto, volta para X, e um desfazer tira a decisao (D3)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_PROCESSO_PLANO)}], 'plano.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Tarefa_1'); i++) await new Promise((r) => setTimeout(r, 250));
+     const nos = () => window.__bpmnAssist.desenho.nos;
+     const ligs = () => window.__bpmnAssist.desenho.ligacoes;
+     const antes = { nos: nos().length, ligs: ligs().length };
+
+     const r = await F('criar_decisao', {
+       pergunta: 'Ja esta pronto?', depoisDe: 'Tarefa_1',
+       caminhos: [
+         { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Ajustar' }], para: 'Preparar o pedido' },
+         { rotulo: 'Sim', passos: [] },
+       ],
+       depois: [{ tipo: 'Task', nome: 'Entregar' }, { tipo: 'EndEvent', nome: 'Entregue' }],
+     });
+     const res = (r && r.resultado) || {};
+     const gw = res.decisao && res.decisao.id;
+     const id = (nome) => (nos().find((n) => n.nome === nome) || {}).id;
+     const seta = (de, para) => ligs().find((l) => l.de === de && l.para === para);
+     const sim = seta(gw, id('Entregar'));
+     const volta = seta(id('Ajustar'), 'Tarefa_1');
+     const tarefas = nos().filter((n) => n.tipo === 'Task').map((n) => n.nome).sort();
+     const depois = { nos: nos().length, ligs: ligs().length };
+
+     const und = await F('desfazer', { quantos: res.comandos });
+     const volta2 = { nos: nos().length, ligs: ligs().length };
+     return {
+       ok: r && r.ok === true && !res.parou
+         && tarefas.join() === 'Ajustar,Entregar,Preparar o pedido'
+         && !!sim && sim.nome === 'Sim' && !!volta
+         && volta2.nos === antes.nos && volta2.ligs === antes.ligs,
+       tarefas, sim: sim && sim.nome, volta: !!volta, comandos: res.comandos, antes, depois, volta2,
+       desfazer: und && (und.ok ? 'ok' : JSON.stringify(und).slice(0, 200)),
+     };`,
+  ],
+});
+
+/**
  * O QUE O TUTOR DESENHA SE VE, e o que se baixa tem a cara da tela (2026-12-04).
  *
  * Os dois vieram da corrida do juiz: o tutor, aberto pela alavanca com o convite no ar, desenhou

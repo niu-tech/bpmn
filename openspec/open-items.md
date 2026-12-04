@@ -871,3 +871,21 @@ guardado em lugar nenhum"*.
 - O modelo varia entre corridas: na 3ª pulou a decisão «é uma mudança nova?» (3 de 4). É o que o
   5.2 (três corridas seguidas) existe para pegar.
 
+
+## 10. Descrição livre, bloco 3 e a tela (2026-12-04)
+
+- **Gêmeo de pool** (§9): `criar_pool` agora recusa um segundo pool com o mesmo nome (`ja_existe`,
+  com o id do que existe). **Fechado.**
+- **O tutor desenhava escondido.** Aberto pela alavanca com o convite no ar, ele montava o
+  processo inteiro atrás de "Seu processo começa aqui" (24 elementos na corrida de 03/12). O
+  convite agora fecha na primeira mudança do diagrama. **Fechado** (`ecdd9f7`).
+- **O SVG exportado saía preto e branco**: o tema mora no CSS da página. Agora as regras do tema
+  vão no `<style>` do arquivo, e a imagem do juiz tem a cara da tela. **Fechado** (`ecdd9f7`).
+- **Tarefa antes da pergunta**: o modelo criou "Avaliar se é mudança nova" antes do gateway
+  "É uma mudança nova?". A pergunta já é o gateway. **Meu**, na linha do prompt (5.1); o juiz
+  ainda não acusa isso como enchimento.
+- **Teto do juiz de 14 para 15 tarefas**: "valida a spec e abre o PR" em duas tarefas é leitura
+  válida, e o teto de 14 a punia.
+- **Aviso de eco numa sessão só digitada**: a corrida mostrou "O ajudante estava sendo cortado
+  sem parar — provavelmente o som dele voltando pelo microfone", sem microfone aberto. **Meu**:
+  investigar no bloco 5, junto da prova por voz.

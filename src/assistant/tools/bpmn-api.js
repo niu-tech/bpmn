@@ -771,8 +771,19 @@ export function criarAcessoBpmn(modelador) {
      * processo `bpmn:SequenceFlow`. A regra do BPMN mora no bpmn-js; reimplementa-la aqui seria
      * ter duas versoes dela, e a nossa estaria errada primeiro.
      */
-    ligar({ de, para }) {
-      return modeling.connect(de, para);
+    ligar({ de, para, rotulo = '' }) {
+      if (!rotulo) return modeling.connect(de, para);
+      // Rotulo DENTRO do `connection.create`, como em `ramificar`: um Ctrl+Z tira seta e rotulo.
+      let rotulada = false;
+      const seNaoCorreu = juntoDoComando('connection.create', (ctx) => {
+        if (!ctx?.connection) return;
+        modeling.updateLabel(ctx.connection, rotulo);
+        rotulada = true;
+      });
+      const c = modeling.connect(de, para);
+      seNaoCorreu();
+      if (c && !rotulada) modeling.updateLabel(c, rotulo);
+      return c;
     },
 
     renomear({ el, nome }) {

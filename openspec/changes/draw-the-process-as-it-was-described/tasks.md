@@ -26,10 +26,12 @@
 
 ## 3. Caminho que não cria nada (D3)
 
-- [ ] 3.1 `ramificar` com `para`: liga a um elemento existente e rotula, num comando só
-- [ ] 3.2 `criar_decisao`: caminho com `passos` vazio, `depois` (a junção) e `para` por caminho
-- [ ] 3.3 Testes: "segue direto" não cria tarefa; "volta para X" liga em X; um desfazer tira a decisão
-- [ ] 3.4 Ao vivo: a família "enchimento" cai a zero
+- [x] 3.1 `ramificar` com `para`: liga a um elemento existente e rotula, num comando só
+- [x] 3.2 `criar_decisao`: caminho com `passos` vazio, `depois` (a junção) e `para` por caminho
+- [x] 3.3 Testes: "segue direto" não cria tarefa; "volta para X" liga em X; um desfazer tira a decisão
+      (5 no dublê e um portão na bateria; `para` aceita id ou NOME, e o gêmeo de pool agora é recusado)
+- [x] 3.4 Ao vivo: a família "enchimento" cai a zero
+      (04/12: enchimento 0, gateway 0, rótulo 0, raia 0; 24 → 13 defeitos, 12 de seta = bloco 4)
 
 ## 4. A volta contorna, a raia não sobra, o rótulo cabe (D4, D5)
 

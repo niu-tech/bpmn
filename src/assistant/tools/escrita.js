@@ -220,10 +220,26 @@ export function criarExecutoresDeEscrita({
    */
   const fatos = (tocado, antes) => fatosDaTela(acesso, { tocado, antes });
 
+  const chave = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+
+  /**
+   * Por id ou pelo NOME, como o aluno fala ("volta para Revisar entrega"). O nome é o que serve
+   * dentro de uma chamada só (D3): o id de um passo criado nela o modelo ainda não conhece.
+   * ⚠ Setas ficam fora: "Sim" é rótulo de seta e não pode virar destino.
+   */
   const exigirElemento = (id, papel) => {
     const el = acesso.porId(id);
-    if (!el || el.labelTarget) throw nomeado(ERROS_ESCRITA.NAO_ENCONTRADO, papel ? `${papel}=${id}` : String(id));
-    return el;
+    if (el && !el.labelTarget) return el;
+    const pedido = chave(id);
+    const iguais = pedido
+      ? acesso.elementos().filter((e) => e && !e.labelTarget && !e.waypoints && chave(nomeDe(e)) === pedido)
+      : [];
+    if (iguais.length === 1) return iguais[0];
+    const onde = papel ? `${papel}=${id}` : String(id);
+    throw nomeado(
+      ERROS_ESCRITA.NAO_ENCONTRADO,
+      iguais.length ? `${onde}: mais de um elemento com esse nome — use o id: ${iguais.map((e) => e.id).join(', ')}` : onde,
+    );
   };
 
   /**
@@ -241,7 +257,6 @@ export function criarExecutoresDeEscrita({
     const raias = acesso.elementos().filter((e) => e && !e.labelTarget && String(e.type) === 'bpmn:Lane');
     const porId = raias.find((r) => r.id === pedido);
     if (porId) return porId;
-    const chave = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
     const porNome = raias.filter((r) => chave(nomeDe(r)) === chave(pedido));
     if (porNome.length === 1) return porNome[0];
     const lista = (porNome.length ? porNome : raias);
@@ -568,7 +583,7 @@ export function criarExecutoresDeEscrita({
      * A assimetria é de propósito (D3): o gateway ENCADEIA (*"e então uma decisão"* é a próxima
      * etapa), e só os caminhos ramificam.
      */
-    async criar_decisao({ pergunta, depoisDe, tipo, caminhos, raia } = {}) {
+    async criar_decisao({ pergunta, depoisDe, tipo, caminhos, raia, depois } = {}) {
       exigirEdicao();
 
       /**
@@ -603,16 +618,21 @@ export function criarExecutoresDeEscrita({
           );
         }
         const passos = Array.isArray(c.passos) ? c.passos.filter((x) => x && typeof x === 'object') : [];
-        if (!passos.length) {
-          throw nomeado(
-            ERROS_ESCRITA.TIPO_INVALIDO,
-            `o caminho "${marca}" veio sem passos: um caminho precisa de pelo menos o elemento que ele abre`,
-          );
-        }
-        return { rotulo: marca, passos };
+        const para = typeof c.para === 'string' && c.para.trim() ? c.para.trim() : null;
+        return { rotulo: marca, passos, para };
       });
+      // D3: o que vem quando os caminhos se juntam. Caminho vazio leva direto ao primeiro deles.
+      const junta = Array.isArray(depois) ? depois.filter((x) => x && typeof x === 'object') : [];
+      const solto = trilhas.find((t) => !t.passos.length && !t.para);
+      if (solto && !junta.length) {
+        throw nomeado(
+          ERROS_ESCRITA.TIPO_INVALIDO,
+          `o caminho "${solto.rotulo}" veio sem passos e sem destino. Se ele segue direto, diga para onde: `
+          + '"para" (um elemento que já existe, por id ou nome) ou "depois" (os passos de quando os caminhos se juntam)',
+        );
+      }
       // O gateway conta como elemento: o teto é do RESULTADO que volta ao modelo, não dos passos.
-      const total = 1 + trilhas.reduce((a, t) => a + t.passos.length, 0);
+      const total = 1 + junta.length + trilhas.reduce((a, t) => a + t.passos.length, 0);
       if (total > TETO_DE_PASSOS) {
         throw nomeado(
           ERROS_ESCRITA.MUITOS_PASSOS,
@@ -622,7 +642,7 @@ export function criarExecutoresDeEscrita({
       }
 
       exigirRaia(raia);
-      for (const t of trilhas) for (const p of t.passos) exigirRaia(p.raia);
+      for (const p of [...trilhas.flatMap((t) => t.passos), ...junta]) exigirRaia(p.raia);
 
       const comandosAntes = contarComandos();
       const retratoAntes = retrato();
@@ -637,12 +657,16 @@ export function criarExecutoresDeEscrita({
       const idDaDecisao = gw?.criado?.id ?? null;
       if (!idDaDecisao) throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'a decisão não apareceu no registro');
 
-      const feitos = [];
+      const feitos = trilhas.map((t) => ({ rotulo: t.rotulo, criados: [] }));
       let parou = null;
+      const falhou = (caminho, rotulo, passo, err) => ({
+        caminho, rotulo, passo, erro: err?.nome ?? null, motivo: String(err?.message ?? err).slice(0, 200),
+      });
 
       for (let i = 0; i < trilhas.length; i++) {
         const { rotulo, passos } = trilhas[i];
-        const criados = [];
+        if (!passos.length) continue; // caminho que não cria nada: só a seta, no fim (D3)
+        const criados = feitos[i].criados;
         try {
           // 2. O caminho nasce ROTULADO, pelo verbo que escreve na seta no mesmo comando.
           const ramo = await exec.ramificar({
@@ -666,23 +690,76 @@ export function criarExecutoresDeEscrita({
            * fila: exceção vira `{ok:false}` no despachante e o corpo é descartado, então o modelo
            * narraria o contrário do que o aluno tem na tela.
            */
-          parou = {
-            caminho: i + 1,
-            rotulo,
-            passo: criados.length + 1,
-            erro: err?.nome ?? null,
-            motivo: String(err?.message ?? err).slice(0, 200),
-          };
+          parou = falhou(i + 1, rotulo, criados.length + 1, err);
         }
-        feitos.push({ rotulo, criados });
         if (parou) break;
       }
 
+      /**
+       * A JUNÇÃO (D3), encadeada no fim do primeiro caminho que tem passos e segue em frente. Sem
+       * nenhum assim, ela abre da própria decisão pelo primeiro caminho vazio, que ela "consome".
+       * Junção direta na tarefa, sem gateway de junção: BPMN válido para caminhos exclusivos.
+       */
+      const fimDe = (i) => feitos[i].criados.at(-1)?.id ?? null;
+      const segue = (t) => t.passos.length && !t.para;
+      let depoisCriados = [];
+      let base = -1;
+      let consumido = -1;
+      if (!parou && junta.length) {
+        base = trilhas.findIndex((t, i) => segue(t) && fimDe(i));
+        try {
+          if (base >= 0) {
+            const fila = await exec.criar_sequencia({ depoisDe: fimDe(base), passos: junta });
+            depoisCriados = fila.criados;
+            if (fila.parou) parou = falhou('depois', null, fila.parou.passo, { nome: fila.parou.erro, message: fila.parou.motivo });
+          } else {
+            consumido = trilhas.findIndex((t) => !t.passos.length && !t.para);
+            const ramo = await exec.ramificar({
+              decisao: idDaDecisao, tipo: junta[0].tipo, nome: junta[0].nome, rotulo: trilhas[consumido].rotulo, raia: junta[0].raia,
+            });
+            depoisCriados = [ramo.criado];
+            if (junta.length > 1) {
+              const fila = await exec.criar_sequencia({ depoisDe: ramo.criado.id, passos: junta.slice(1) });
+              depoisCriados.push(...fila.criados);
+              if (fila.parou) parou = falhou('depois', null, fila.parou.passo + 1, { nome: fila.parou.erro, message: fila.parou.motivo });
+            }
+          }
+        } catch (err) {
+          parou = falhou('depois', null, depoisCriados.length + 1, err);
+        }
+      }
+      const juncao = depoisCriados[0]?.id ?? null;
+
+      // AS SETAS de quem não abriu a junção: o caminho vazio, o fim de cada caminho e a volta.
+      if (!parou) {
+        for (let i = 0; i < trilhas.length && !parou; i++) {
+          const t = trilhas[i];
+          if (i === base || i === consumido) continue;
+          try {
+            if (!t.passos.length) {
+              const ramo = await exec.ramificar({ decisao: idDaDecisao, rotulo: t.rotulo, para: t.para ?? juncao });
+              feitos[i].ligadoA = ramo.ligou;
+            } else {
+              const destino = t.para ?? juncao;
+              if (destino && fimDe(i)) {
+                const seta = await exec.conectar({ de: fimDe(i), para: destino });
+                feitos[i].ligadoA = seta.ligou.para;
+              }
+            }
+          } catch (err) {
+            parou = falhou(i + 1, t.rotulo, t.passos.length + 1, err);
+          }
+        }
+      }
+      if (base >= 0) feitos[base].ligadoA = depoisCriados[0] ?? null;
+      if (consumido >= 0) feitos[consumido].ligadoA = depoisCriados[0] ?? null;
+
       const quantos = acesso.caminhosDe?.(idDaDecisao) ?? null;
-      const ultimo = feitos.at(-1)?.criados?.at(-1)?.id ?? idDaDecisao;
+      const ultimo = depoisCriados.at(-1)?.id ?? feitos.findLast((f) => f.criados.length)?.criados.at(-1)?.id ?? idDaDecisao;
       return {
         decisao: gw.criado,
         caminhos: feitos,
+        ...(junta.length ? { depois: depoisCriados } : {}),
         /**
          * Quantos caminhos ela tem AGORA e quantos têm rótulo, lidos do DESENHO — como em
          * `ramificar`. É por aqui que o modelo descobre sozinho que a decisão ficou pela metade,
@@ -712,7 +789,7 @@ export function criarExecutoresDeEscrita({
      * renomear um `Flow_...` que um desfazer já havia matado, e o "Não" foi parar na seta que
      * ENTRA no gateway.
      */
-    async ramificar({ decisao, tipo, nome, rotulo, raia } = {}) {
+    async ramificar({ decisao, tipo, nome, rotulo, raia, para } = {}) {
       exigirEdicao();
       const comandosAntes = contarComandos();
       const retratoAntes = retrato();
@@ -731,6 +808,35 @@ export function criarExecutoresDeEscrita({
       if (!marca) {
         throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, 'rotulo é a resposta que leva por este caminho (ex.: Sim, Não)');
       }
+
+      /**
+       * CAMINHO QUE NÃO CRIA NADA (D3): "se sim, segue direto", "se não, volta para X". Só a seta
+       * rotulada até um elemento que já existe. Sem isto o modelo inventava uma tarefa de enchimento
+       * ("Seguir fluxo") ou repetia a tarefa do laço — medido nas corridas do juiz de 2026-12-03.
+       */
+      if (typeof para === 'string' && para.trim()) {
+        const destino = exigirElemento(para.trim(), 'para');
+        let seta;
+        try {
+          seta = acesso.ligar({ de: alvo, para: destino, rotulo: marca });
+        } catch (err) {
+          throw nomeado(ERROS_ESCRITA.CONEXAO_INVALIDA, err?.message ?? `${alvo.id} -> ${destino.id}`);
+        }
+        const ligada = seta ? acesso.porId(seta.id) : null;
+        if (!ligada) throw nomeado(ERROS_ESCRITA.CONEXAO_INVALIDA, `${alvo.id} -> ${destino.id}`);
+        if (nomeDe(ligada) !== marca) acesso.renomear({ el: ligada, nome: marca });
+        const quantos = acesso.caminhosDe?.(alvo.id) ?? null;
+        return {
+          criado: null,
+          ligou: resumir(destino),
+          decisao: resumir(alvo),
+          caminho: { id: ligada.id, rotulo: marca },
+          ...(quantos ? { caminhosDaDecisao: quantos.caminhos, rotulados: quantos.rotulados } : {}),
+          comandos: Math.max(1, contarComandos() - comandosAntes),
+          tela: tela(destino.id, retratoAntes),
+        };
+      }
+
       const tipoBpmn = resolverTipo(tipo);
       const rotuloDoRamo = typeof nome === 'string' ? nome.trim() : '';
       const faixa = exigirRaia(raia);
@@ -827,6 +933,14 @@ export function criarExecutoresDeEscrita({
       const poolsAntes = acesso.pools().length;
 
       const rotulo = typeof nome === 'string' ? nome.trim() : '';
+      // Gêmeo de pool: numa corrida do juiz (2026-12-03) o modelo pediu o mesmo pool duas vezes.
+      const gemeo = rotulo && acesso.pools().find((p) => chave(nomeDe(p)) === chave(rotulo));
+      if (gemeo) {
+        throw nomeado(
+          ERROS_ESCRITA.JA_EXISTE,
+          `já existe o pool "${nomeDe(gemeo)}" [${gemeo.id}] — não criei outro; use este id para as raias dele`,
+        );
+      }
       let criado;
       try {
         criado = acesso.criarPool({ nome: rotulo });

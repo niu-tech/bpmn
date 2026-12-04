@@ -17,7 +17,7 @@
     "fins": 1,
     "decisoes": 4,
     "tarefasMin": 11,
-    "tarefasMax": 14,
+    "tarefasMax":15,
     "raiaDe": {
       "Pessoa": [
         "Abrir OpenSpec",

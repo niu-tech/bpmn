@@ -30,6 +30,17 @@ const RAIA_DO_PASSO = Object.freeze({
     + 'passo anterior.',
 });
 
+/** Um passo de caminho ou da junção de `criar_decisao` (D3). */
+const PASSO_DA_DECISAO = Object.freeze({
+  type: 'object',
+  properties: {
+    tipo: { type: 'string', enum: [...TIPOS_CRIAVEIS], description: 'Tipo BPMN do passo, sem o prefixo bpmn:.' },
+    nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
+    raia: RAIA_DO_PASSO,
+  },
+  required: ['tipo'],
+});
+
 export const FERRAMENTAS = Object.freeze([
   {
     nome: 'lembrar',
@@ -318,11 +329,16 @@ export const FERRAMENTAS = Object.freeze([
         + 'O r\u00f3tulo \u00e9 a resposta que leva por ali (Sim, N\u00e3o, "acima de R$ 1.000"). O resultado diz '
         + 'quantos caminhos a decis\u00e3o tem agora e quantos t\u00eam r\u00f3tulo: decis\u00e3o com um caminho s\u00f3 '
         + 'est\u00e1 pela metade. S\u00f3 funciona em gateway; para uma segunda sa\u00edda em outro elemento, use '
-        + 'criar_elemento com comoRamo.',
+        + 'criar_elemento com comoRamo. Caminho que vai a um passo que JÁ EXISTE ("se sim, segue '
+        + 'para X"; "se não, volta para X"): passe para, sem tipo, e nada é criado.',
       parameters: {
         type: 'object',
         properties: {
           decisao: { type: 'string', description: 'Id do gateway de onde o caminho sai.' },
+          para: {
+            type: 'string',
+            description: 'Id ou nome de um elemento que já existe: o caminho só liga a ele, sem criar nada.',
+          },
           tipo: {
             type: 'string',
             enum: [...TIPOS_CRIAVEIS],
@@ -335,7 +351,7 @@ export const FERRAMENTAS = Object.freeze([
             description: 'O r\u00f3tulo da SETA \u2014 a resposta que leva por este caminho.',
           },
         },
-        required: ['decisao', 'tipo', 'rotulo'],
+        required: ['decisao', 'rotulo'],
       },
     },
   },
@@ -360,7 +376,10 @@ export const FERRAMENTAS = Object.freeze([
         + 'Para um caminho a mais numa decisão que já existe, use ramificar; para passos em '
         + 'sequência sem decisão, criar_sequencia; para um elemento só, criar_elemento. O resultado '
         + 'diz quantos caminhos a decisão tem e quantos têm rótulo, quantos desfazeres ela custou '
-        + 'e, se algum caminho falhar, qual parou e por quê — o que já entrou fica desenhado.',
+        + 'e, se algum caminho falhar, qual parou e por quê — o que já entrou fica desenhado. '
+        + 'Caminho que não tem passo próprio NÃO ganha tarefa inventada: "se sim, segue direto" é '
+        + 'caminho com passos vazio e os passos seguintes em depois; "se não, volta para X" é '
+        + 'caminho com para: "X" (o nome serve).',
       parameters: {
         type: 'object',
         properties: {
@@ -392,24 +411,27 @@ export const FERRAMENTAS = Object.freeze([
                 },
                 passos: {
                   type: 'array',
-                  description: 'Os passos deste caminho, na ordem. O primeiro é o que a seta liga.',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      tipo: {
-                        type: 'string',
-                        enum: [...TIPOS_CRIAVEIS],
-                        description: 'Tipo BPMN do passo, sem o prefixo bpmn:.',
-                      },
-                      nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
-                      raia: RAIA_DO_PASSO,
-                    },
-                    required: ['tipo'],
-                  },
+                  description:
+                    'Os passos SÓ deste caminho, na ordem; o primeiro é o que a seta liga. Vazio '
+                    + 'quando o caminho segue direto para depois (ou para o elemento de para).',
+                  items: PASSO_DA_DECISAO,
+                },
+                para: {
+                  type: 'string',
+                  description:
+                    'Id ou nome de um elemento que já existe onde o caminho termina (a volta de um '
+                    + 'laço: "volta para Revisar"). Com passos, o último liga nele; sem passos, a seta vai direto.',
                 },
               },
-              required: ['rotulo', 'passos'],
+              required: ['rotulo'],
             },
+          },
+          depois: {
+            type: 'array',
+            description:
+              'Os passos de quando os caminhos se JUNTAM, na ordem. Cada caminho sem para termina '
+              + 'ligado ao primeiro deles; não repita estes passos dentro dos caminhos.',
+            items: PASSO_DA_DECISAO,
           },
         },
         required: ['caminhos'],
