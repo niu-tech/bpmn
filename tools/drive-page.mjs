@@ -521,15 +521,21 @@ export async function dirigir({ url, passos = [], shot = null, espera = 2500, po
       await new Promise((r) => setTimeout(r, 700));
     } catch { /* aba já foi: nada a fechar */ }
 
+    /**
+     * ⚠ A CHAVE NUNCA VAI PARA A PROVA. Falha de rede no socket do Gemini loga a URL inteira, e a
+     * URL leva `?key=` — achado em 2026-12-03 dentro de `artifacts/bateria/resultado.json`. A
+     * pasta é ignorada pelo git, mas a regra do repositório é a chave fora de todo log.
+     */
+    const semChave = (t) => String(t).replace(/([?&]key=)[^&\s'"]+/gi, '$1***');
     for (const ev of c.eventos) {
       if (ev.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(ev.params.type)) {
-        saida.console.push({ tipo: ev.params.type, texto: ev.params.args.map((a) => a.value ?? a.description ?? a.type).join(' ') });
+        saida.console.push({ tipo: ev.params.type, texto: semChave(ev.params.args.map((a) => a.value ?? a.description ?? a.type).join(' ')) });
       }
       if (ev.method === 'Runtime.exceptionThrown') {
-        saida.excecoes.push(ev.params.exceptionDetails?.exception?.description ?? ev.params.exceptionDetails?.text ?? 'excecao sem texto');
+        saida.excecoes.push(semChave(ev.params.exceptionDetails?.exception?.description ?? ev.params.exceptionDetails?.text ?? 'excecao sem texto'));
       }
       if (ev.method === 'Log.entryAdded' && ev.params.entry.level === 'error') {
-        saida.console.push({ tipo: 'log', texto: `${ev.params.entry.text} ${ev.params.entry.url ?? ''}`.trim() });
+        saida.console.push({ tipo: 'log', texto: semChave(`${ev.params.entry.text} ${ev.params.entry.url ?? ''}`.trim()) });
       }
     }
 

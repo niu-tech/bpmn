@@ -13,11 +13,16 @@
 
 ## 2. Raia por passo (D2)
 
-- [ ] 2.1 `acesso`: criar depois de uma âncora **numa raia** — mesma coluna, y no centro da raia
-- [ ] 2.2 `raia` em `criar_elemento`, em cada passo de `criar_sequencia` e de `criar_decisao`, e em
+- [x] 2.1 `acesso`: criar depois de uma âncora **numa raia** — mesma coluna, y no centro da raia
+      (só quando MUDA de raia: dentro da raia dita fica a vaga do bpmn-js, senão o 2º caminho de uma
+      decisão nascia em cima do 1º — medido ao vivo; e caixa idêntica passou a contar como vaga tomada)
+- [x] 2.2 `raia` em `criar_elemento`, em cada passo de `criar_sequencia` e de `criar_decisao`, e em
       `ramificar`; resolve por id ou por nome; recusa nomeada com as raias que existem
-- [ ] 2.3 Testes no dublê e portão no navegador: dois passos seguidos em raias diferentes
-- [ ] 2.4 Ao vivo: a família "raia" do juiz cai a zero
+- [x] 2.3 Testes no dublê e portão no navegador: dois passos seguidos em raias diferentes
+      (`escrita.mjs` 89 verdes; portão `raia por passo` no `battery.mjs`, sem cota)
+- [x] 2.4 Ao vivo: a família "raia" do juiz cai a zero — 11 → 0 na 3ª corrida de 2026-12-03
+      (nas duas primeiras, a única sobra era a raia órfã: a 4.2, adiantada). O juiz passou a casar o
+      `raiaDe` por palavras: o trecho literal dava "nenhum elemento" para tarefa certa
 
 ## 3. Caminho que não cria nada (D3)
 
@@ -29,7 +34,8 @@
 ## 4. A volta contorna, a raia não sobra, o rótulo cabe (D4, D5)
 
 - [ ] 4.1 `ligar` com rota por fora quando o destino está atrás ou há forma no caminho
-- [ ] 4.2 `criar_raia` num pool sem raias: nomeia as duas do bpmn-js, não soma uma terceira
+- [x] 4.2 `criar_raia` num pool sem raias: nomeia as duas do bpmn-js, não soma uma terceira
+      (adiantada no bloco 2: era o que faltava para a família "raia" chegar a zero)
 - [ ] 4.3 Medir o rótulo cortado e consertar pelo menor caminho (altura da raia ou posição)
 - [ ] 4.4 Portões no navegador para os três; ao vivo, "seta" e "rotulo" a zero
 

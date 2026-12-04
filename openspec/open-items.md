@@ -858,3 +858,16 @@ Um selo que pisca por microssegundos nao e' feedback, e' contabilidade interna.
 change quer dizer **baixar o arquivo** -- nao ha servidor nosso, nao ha conta, e o desenho vive
 so na aba. A frase da tela diz isso onde a perda acontece: *"ele vive so nesta aba, nao fica
 guardado em lugar nenhum"*.
+
+## 9. Descrição livre, bloco 2 (2026-12-03)
+
+- **T19 ao vivo** (`uma raia para o entregador`) falhou duas vezes, nas duas no passo do POOL e não no
+  da raia (que passou nas duas): na 1ª o modelo chamou `criar_pool` duas vezes e fez dois pools
+  «transportadora» — `criar_pool` não tem a recusa de gêmeo que `criar_elemento` tem; na 2ª a rede
+  caiu (`1006`, DNS). **Meu**: gêmeo de pool, quando o bloco 3 mexer nos gêmeos.
+- **A chave ia para a prova**: o `drive-page.mjs` gravava a URL do socket do Gemini (com `?key=`)
+  no `console` do `resultado.json`. `artifacts/` é ignorado pelo git; mascarado na fonte e o
+  arquivo existente limpo. **Fechado.**
+- O modelo varia entre corridas: na 3ª pulou a decisão «é uma mudança nova?» (3 de 4). É o que o
+  5.2 (três corridas seguidas) existe para pegar.
+

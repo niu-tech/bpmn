@@ -227,6 +227,35 @@ export function criarExecutoresDeEscrita({
   };
 
   /**
+   * A RAIA de um passo, por id OU pelo nome que o aluno falou (D2 de
+   * `draw-the-process-as-it-was-described`). O nome é de propósito: é o que o aluno diz ("isso é
+   * com o tech lead"), e poupa ao modelo uma busca de id por passo.
+   *
+   * ⚠ Medido em 2026-12-03 (juiz da descrição livre): 11 tarefas na raia de outra pessoa, porque
+   * o passo encadeado só sabia herdar a linha do anterior. Raia que não existe é recusa nomeada
+   * COM as raias que existem — sem elas o modelo chuta outro nome.
+   */
+  const exigirRaia = (raia) => {
+    if (raia === undefined || raia === null || String(raia).trim() === '') return null;
+    const pedido = String(raia).trim();
+    const raias = acesso.elementos().filter((e) => e && !e.labelTarget && String(e.type) === 'bpmn:Lane');
+    const porId = raias.find((r) => r.id === pedido);
+    if (porId) return porId;
+    const chave = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+    const porNome = raias.filter((r) => chave(nomeDe(r)) === chave(pedido));
+    if (porNome.length === 1) return porNome[0];
+    const lista = (porNome.length ? porNome : raias);
+    const nomes = lista.map((r) => `"${nomeDe(r) ?? '(sem nome)'}" (${r.id})`).join(', ');
+    throw nomeado(
+      ERROS_ESCRITA.NAO_ENCONTRADO,
+      !raias.length ? `raia=${pedido}: este diagrama não tem raias; crie com criar_raia`
+        : porNome.length ? `raia=${pedido}: mais de uma raia com esse nome — use o id: ${nomes}`
+          : `raia=${pedido}: as raias são ${nomes}`,
+      lista.map(resumir),
+    );
+  };
+
+  /**
    * Criar SEM âncora: o elemento precisa de um lugar que o aceite, e quem diz quais aceitam é o
    * bpmn-js (`lugaresParaCriar`).
    *
@@ -274,7 +303,7 @@ export function criarExecutoresDeEscrita({
      * âncora, o elemento cai embaixo do que já está desenhado. Omitir a posição era o defeito:
      * o bpmn-js caía num ponto fixo e a tarefa nova nascia POR CIMA da vizinha.
      */
-    async criar_elemento({ tipo, nome, depoisDe, dentroDe, entre, comoRamo = false } = {}) {
+    async criar_elemento({ tipo, nome, depoisDe, dentroDe, entre, comoRamo = false, raia } = {}) {
       exigirEdicao();
       const tipoBpmn = resolverTipo(tipo);
 
@@ -292,6 +321,7 @@ export function criarExecutoresDeEscrita({
 
       const ancora = !anterior && depoisDe ? exigirElemento(depoisDe, 'depoisDe') : null;
       const dentro = !anterior && !ancora && dentroDe ? exigirElemento(dentroDe, 'dentroDe') : null;
+      const faixa = exigirRaia(raia);
 
       const retratoAntes = retrato();
 
@@ -342,7 +372,7 @@ export function criarExecutoresDeEscrita({
               `não há fluxo de ${anterior.id} para ${seguinte.id}; ligue os dois antes, ou use depoisDe`,
             );
           }
-          criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido });
+          criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
         } else if (ancora) {
           /**
            * "DEPOIS DE X" ENCADEIA — ramo paralelo só quando pedido.
@@ -361,12 +391,13 @@ export function criarExecutoresDeEscrita({
           if (!comoRamo && saidas.length === 1) {
             fluxoPartido = saidas[0];
             encadeou = { de: resumir(ancora), para: resumir(saidas[0].target) };
-            criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido });
+            criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
           } else {
-            criado = acesso.criarDepoisDe({ ancora, tipo: tipoBpmn, nome: rotuloPedido });
+            criado = acesso.criarDepoisDe({ ancora, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
           }
         } else {
-          criado = criarSemAncora(tipoBpmn, dentro, rotuloPedido);
+          // Solto e sem `dentroDe`: a raia dita é o lugar.
+          criado = criarSemAncora(tipoBpmn, dentro ?? faixa, rotuloPedido);
         }
       } catch (err) {
         if (!/sem_lugar_para_criar/.test(err?.message ?? '')) throw err;
@@ -455,6 +486,9 @@ export function criarExecutoresDeEscrita({
         );
       }
 
+      // Raia errada recusa ANTES de desenhar: metade da fila na tela e a outra recusada é pior.
+      for (const p of lista) exigirRaia(p.raia);
+
       const comandosAntes = contarComandos();
       const retratoAntes = retrato();
       const criados = [];
@@ -469,6 +503,7 @@ export function criarExecutoresDeEscrita({
           const r = await exec.criar_elemento({
             tipo: passo.tipo,
             nome: passo.nome,
+            raia: passo.raia,
             // Só UM dos dois: `dentroDe` vale enquanto não há âncora (o primeiro passo solto).
             ...(ancora ? { depoisDe: ancora } : (dentroDe ? { dentroDe } : {})),
           });
@@ -533,7 +568,7 @@ export function criarExecutoresDeEscrita({
      * A assimetria é de propósito (D3): o gateway ENCADEIA (*"e então uma decisão"* é a próxima
      * etapa), e só os caminhos ramificam.
      */
-    async criar_decisao({ pergunta, depoisDe, tipo, caminhos } = {}) {
+    async criar_decisao({ pergunta, depoisDe, tipo, caminhos, raia } = {}) {
       exigirEdicao();
 
       /**
@@ -586,6 +621,9 @@ export function criarExecutoresDeEscrita({
         );
       }
 
+      exigirRaia(raia);
+      for (const t of trilhas) for (const p of t.passos) exigirRaia(p.raia);
+
       const comandosAntes = contarComandos();
       const retratoAntes = retrato();
 
@@ -593,6 +631,7 @@ export function criarExecutoresDeEscrita({
       const gw = await exec.criar_elemento({
         tipo: tipo ?? 'ExclusiveGateway',
         nome: typeof pergunta === 'string' ? pergunta : undefined,
+        raia,
         ...(typeof depoisDe === 'string' && depoisDe.trim() ? { depoisDe } : {}),
       });
       const idDaDecisao = gw?.criado?.id ?? null;
@@ -607,7 +646,7 @@ export function criarExecutoresDeEscrita({
         try {
           // 2. O caminho nasce ROTULADO, pelo verbo que escreve na seta no mesmo comando.
           const ramo = await exec.ramificar({
-            decisao: idDaDecisao, tipo: passos[0].tipo, nome: passos[0].nome, rotulo,
+            decisao: idDaDecisao, tipo: passos[0].tipo, nome: passos[0].nome, rotulo, raia: passos[0].raia,
           });
           criados.push(ramo.criado);
           // 3. E o resto do caminho é uma FILA, encadeada no ramo.
@@ -673,7 +712,7 @@ export function criarExecutoresDeEscrita({
      * renomear um `Flow_...` que um desfazer já havia matado, e o "Não" foi parar na seta que
      * ENTRA no gateway.
      */
-    async ramificar({ decisao, tipo, nome, rotulo } = {}) {
+    async ramificar({ decisao, tipo, nome, rotulo, raia } = {}) {
       exigirEdicao();
       const comandosAntes = contarComandos();
       const retratoAntes = retrato();
@@ -694,12 +733,13 @@ export function criarExecutoresDeEscrita({
       }
       const tipoBpmn = resolverTipo(tipo);
       const rotuloDoRamo = typeof nome === 'string' ? nome.trim() : '';
+      const faixa = exigirRaia(raia);
 
       let criado;
       let ligacao;
       try {
         ({ novo: criado, ligacao } = acesso.ramificar({
-          decisao: alvo, tipo: tipoBpmn, nome: rotuloDoRamo, rotulo: marca,
+          decisao: alvo, tipo: tipoBpmn, nome: rotuloDoRamo, rotulo: marca, raia: faixa,
         }));
       } catch (err) {
         if (!/sem_lugar_para_criar/.test(err?.message ?? '')) throw err;
@@ -861,23 +901,39 @@ export function criarExecutoresDeEscrita({
         [alvo] = pools;
       }
 
+      const rotulo = typeof nome === 'string' ? nome.trim() : '';
       const raiasAntes = acesso.raiasDe(alvo).length;
-      let nova;
-      try {
-        nova = acesso.criarRaia({ alvo, onde: lugar });
-      } catch (err) {
-        if (/nada_mudou/.test(err?.message ?? '')) {
-          throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'o bpmn-js não devolveu a raia nova');
+      /**
+       * RAIA SEM ÓRFÃ (D5 de `draw-the-process-as-it-was-described`).
+       *
+       * O primeiro `addLane` num pool sem raias cria DUAS faixas, e o pedido seguinte somava uma
+       * terceira: "três raias: Pessoa, Claude e Tech lead" virava quatro, uma sem nome, com o
+       * início dentro dela (juiz da descrição livre, 2026-12-03). Então: o primeiro nome vai para
+       * a faixa que ADOTOU o conteúdo, e o pedido seguinte nomeia a que sobrou em vez de criar.
+       *
+       * ponytail: nomear a órfã ignora `onde` — ela já está desenhada onde o bpmn-js a pôs.
+       */
+      const orfa = rotulo ? acesso.raiasDe(alvo).find((r) => !nomeDe(r)) : null;
+      let nova = orfa;
+      if (!nova) {
+        try {
+          nova = acesso.criarRaia({ alvo, onde: lugar });
+        } catch (err) {
+          if (/nada_mudou/.test(err?.message ?? '')) {
+            throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'o bpmn-js não devolveu a raia nova');
+          }
+          throw err;
         }
-        throw err;
       }
 
-      const confirmada = acesso.porId(nova?.id);
+      let confirmada = acesso.porId(nova?.id);
       if (!confirmada || String(confirmada.type) !== 'bpmn:Lane') {
         throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'a raia não apareceu no registro');
       }
+      if (!orfa && raiasAntes === 0 && rotulo) {
+        confirmada = acesso.raiasDe(alvo).find((r) => r !== confirmada && !nomeDe(r)) ?? confirmada;
+      }
 
-      const rotulo = typeof nome === 'string' ? nome.trim() : '';
       if (rotulo) {
         acesso.renomear({ el: confirmada, nome: rotulo });
         if (nomeDe(acesso.porId(confirmada.id)) !== rotulo) {

@@ -144,6 +144,7 @@ const RESTAURAR = (xml) => `
 
 const toca = (a, b, folga = 2) => a.x + a.w - folga > b.x && b.x + b.w - folga > a.x && a.y + a.h - folga > b.y && b.y + b.h - folga > a.y;
 const contem = (fora, dentro) => dentro.x >= fora.x && dentro.y >= fora.y && dentro.x + dentro.w <= fora.x + fora.w && dentro.y + dentro.h <= fora.y + fora.h;
+const palavras = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 /** O julgamento. Puro: recebe o que a página colheu e devolve os defeitos, cada um com o porquê. */
 export function julgar({ formas, rotulos, setas }, esperado = {}) {
@@ -207,7 +208,9 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
   }
   // Quem faz o que: a tarefa cujo nome casa com o trecho tem de estar na raia dita.
   for (const [raia, trechos] of Object.entries(esperado.raiaDe ?? {})) for (const trecho of trechos) {
-    const f = nos.find((x) => (x.nome ?? '').toLowerCase().includes(trecho.toLowerCase()));
+    // Por PALAVRAS, sem acento: "Abrir OpenSpec" e' "Abrir a OpenSpec no repositorio". O trecho
+    // literal dava "nenhum elemento" para um desenho certo (2026-12-03) - mentira do instrumento.
+    const f = nos.find((x) => { const tem = new Set(palavras(x.nome)); return palavras(trecho).every((p) => tem.has(p)); });
     if (!f) { defeitos.push({ tipo: 'esperado', onde: `"${trecho}"`, porque: 'nenhum elemento com esse nome' }); continue; }
     const onde = Object.entries(porRaia).find(([, quem]) => quem.includes(f.nome))?.[0];
     if (!(onde ?? '').toLowerCase().includes(raia.toLowerCase())) defeitos.push({ tipo: 'raia', onde: nome(f.id), porque: `esta em "${onde}", e quem faz e' "${raia}"` });

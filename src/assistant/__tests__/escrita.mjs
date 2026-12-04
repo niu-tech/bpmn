@@ -865,6 +865,111 @@ testAsync('criar depois de quem JÁ tem saída ENCADEIA; ramo só quando pedido'
   assert.ok(!/caminho paralelo/.test(emLinha.tela), 'continuação da linha não é ramo');
 });
 
+/* ---------------------------------------------------------------- raia por passo (D2)
+ *
+ * O juiz da descrição livre (2026-12-03) contou 11 tarefas na raia de outra pessoa: o passo
+ * encadeado só sabia herdar a linha do anterior. A coluna continua do `autoPlace`; só o y vai
+ * para o centro da raia dita. */
+
+const posicoesDoAppend = (g) => g.chamadas.filter((c) => c.fn === 'appendShape').map((c) => c.posicao);
+
+testAsync('dois passos seguidos em raias diferentes: cada um no centro da SUA raia', async () => {
+  const g = montarGeometria();
+
+  const r = await g.exec.criar_sequencia({
+    depoisDe: 'Task_2',
+    passos: [
+      { tipo: 'Task', nome: 'Cozinhar', raia: 'Cozinha' },
+      // Pelo nome que o aluno fala, sem caixa nem acento: é o que o modelo repassa.
+      { tipo: 'Task', nome: 'Servir', raia: 'ATENDIMENTO' },
+      // Sem raia: a linha do anterior, como sempre.
+      { tipo: 'EndEvent', nome: 'Fim' },
+    ],
+  });
+
+  assert.equal(r.criados.length, 3);
+  const [cozinhar, servir, fim] = posicoesDoAppend(g);
+  // Cozinha vai de 300 a 500; Atendimento, de 100 a 300. A âncora (y 390) já está na Cozinha:
+  // ali a vaga é a do bpmn-js; só quem MUDA de raia vai para o centro da nova.
+  assert.equal(cozinhar.y, 390);
+  assert.equal(servir.y, 200);
+  assert.notEqual(fim.y, 200, 'sem raia, o y é o do autoPlace (o dublê devolve a linha da âncora)');
+  // A coluna NÃO muda: é a do autoPlace (o dublê põe 180 à direita da âncora).
+  assert.equal(cozinhar.x, 420 + 180);
+});
+
+testAsync('raia por id também vale, e no ramo de uma decisão também', async () => {
+  const g = montarGeometria();
+
+  const d = await g.exec.criar_decisao({
+    pergunta: 'Tem ingrediente?', depoisDe: 'Task_2', raia: 'Lane_cima',
+    caminhos: [
+      { rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Preparar', raia: 'Lane_baixo' }, { tipo: 'Task', nome: 'Embalar' }] },
+      { rotulo: 'Não', passos: [{ tipo: 'Task', nome: 'Avisar cliente', raia: 'Atendimento' }] },
+    ],
+  });
+
+  assert.equal(d.parou, null);
+  const [gateway, preparar, embalar, avisar] = posicoesDoAppend(g);
+  assert.equal(gateway.y, 200, 'a decisão fica na raia de quem decide');
+  assert.equal(preparar.y, 400);
+  assert.notEqual(embalar.y, 200, 'sem raia, segue a linha do anterior');
+  assert.equal(avisar.y, 200);
+});
+
+testAsync('raia que não existe recusa ANTES de desenhar, com as raias que existem', async () => {
+  const g = montarGeometria();
+
+  await assert.rejects(
+    g.exec.criar_sequencia({
+      depoisDe: 'Task_2',
+      passos: [{ tipo: 'Task', nome: 'Cozinhar', raia: 'Cozinha' }, { tipo: 'Task', nome: 'Entregar', raia: 'Entregador' }],
+    }),
+    (err) => {
+      assert.equal(err.nome, ERROS_ESCRITA.NAO_ENCONTRADO);
+      assert.match(err.message, /"Atendimento" \(Lane_cima\).*"Cozinha" \(Lane_baixo\)/);
+      assert.deepEqual(err.candidatos.map((c) => c.id), ['Lane_cima', 'Lane_baixo']);
+      return true;
+    },
+  );
+  // Metade da fila na tela e a outra recusada é pior que nada: nem o passo certo entrou.
+  assert.equal(posicoesDoAppend(g).length, 0);
+
+  await assert.rejects(
+    g.exec.criar_decisao({
+      pergunta: 'Pago?', depoisDe: 'Task_2',
+      caminhos: [{ rotulo: 'Sim', passos: [{ tipo: 'Task', raia: 'Financeiro' }] }],
+    }),
+    (err) => err.nome === ERROS_ESCRITA.NAO_ENCONTRADO,
+  );
+  assert.equal(posicoesDoAppend(g).length, 0, 'nem o gateway nasce');
+});
+
+testAsync('JÁ na raia dita, a vaga do bpmn-js fica — e caixa idêntica é vaga tomada', async () => {
+  // ⚠ Corrida ao vivo de 2026-12-03: forçar o centro da raia desfazia o desvio do bpmn-js, e o 2º
+  // caminho de uma decisão nascia exatamente em cima do 1º. E o empurrão não via: caixa igual
+  // passava por "fundo", porque `dentro` vale nos dois sentidos quando as duas são iguais.
+  const g = montarGeometria();
+  // O dublê do autoPlace devolve (âncora.x + 180, âncora.y) = (600, 390): a caixa vai de 550,350.
+  g.guardar({ id: 'Task_irma', type: 'bpmn:Task', parent: g.raiz, businessObject: { name: 'Irmã' }, x: 550, y: 350, width: 100, height: 80 });
+
+  await g.exec.criar_elemento({ tipo: 'Task', nome: 'Lavar', depoisDe: 'Task_2', raia: 'Cozinha' });
+
+  const [p] = posicoesDoAppend(g);
+  assert.equal(p.y, 390, 'já estava na Cozinha (300 a 500): o y do bpmn-js não é trocado pelo centro');
+  assert.ok(p.x > 600, `a irmã idêntica ocupa a vaga: empurrou para ${p.x}`);
+});
+
+testAsync('passo solto com raia nasce DENTRO dela', async () => {
+  const g = montarGeometria();
+
+  await g.exec.criar_elemento({ tipo: 'StartEvent', nome: 'Outro pedido', raia: 'Cozinha' });
+
+  const criou = g.chamadas.find((c) => c.fn === 'createShape');
+  assert.equal(criou.pai.id, 'Lane_baixo');
+  assert.equal(criou.posicao.y, 400);
+});
+
 /* ---------------------------------------------------------------- pool e raia
  *
  * O pedido que faltava: *"cria uma raia para o entregador"*. Estava fora da lista de tipos
@@ -980,11 +1085,21 @@ testAsync('a PRIMEIRA raia de um pool cria duas faixas, e o resultado avisa', as
   assert.match(r.tela, /passou de 0 para 2 faixas/, 'a leitura avisa a faixa que ele não pediu');
   assert.equal(r.criouAFaixaDoQueJaExistia, undefined);
 
-  // A segunda já entra sozinha.
+  // O primeiro nome vai para a faixa que ADOTOU o conteúdo (a do topo do pool, no dublê).
+  const doPool = falso.mapa.get('Pool_loja');
+  assert.equal(falso.mapa.get(r.criada.id).y, doPool.y ?? 0);
+
+  // ⚠ D5 (juiz da descrição livre, 2026-12-03): a segunda NOMEIA a faixa que sobrou, em vez de
+  // somar uma terceira e deixar uma raia sem nome no pool do aluno.
   const segunda = await exec.criar_raia({ nome: 'Atendimento', dentroDe: 'Pool_loja', onde: 'acima' });
-  assert.equal(segunda.raiasAgora, 3);
+  assert.equal(segunda.raiasAgora, 2);
+  assert.equal(segunda.criada.nome, 'Atendimento');
   assert.ok(!/passou de/.test(segunda.tela), 'a segunda raia entra sozinha, sem surpresa a contar');
-  assert.equal(segunda.onde, 'acima');
+
+  // A terceira, sem órfã para nomear, cria de verdade.
+  const terceira = await exec.criar_raia({ nome: 'Cozinha', dentroDe: 'Pool_loja', onde: 'acima' });
+  assert.equal(terceira.raiasAgora, 3);
+  assert.equal(terceira.onde, 'acima');
   assert.deepEqual(falso.chamadas.filter((c) => c.fn === 'addLane').map((c) => c.lugar), ['bottom', 'top']);
 });
 

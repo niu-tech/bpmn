@@ -132,16 +132,34 @@ export function criarAcessoBpmn(modelador) {
       if (Array.isArray(el.children) && el.children.length) return false;
       if (!Number.isFinite(el.x) || !Number.isFinite(el.width)) return false;
       const b = { x: el.x, y: el.y, w: el.width, h: el.height };
-      if (dentro(b, caixa) || dentro(caixa, b)) return false;
+      // Caixa IDÊNTICA não é fundo, é a vaga tomada: `dentro` vale nos dois sentidos quando as
+      // duas são iguais, e a tarefa nova nascia exatamente em cima da irmã (2026-12-03).
+      const igual = b.x === caixa.x && b.y === caixa.y && b.w === caixa.w && b.h === caixa.h;
+      if (!igual && (dentro(b, caixa) || dentro(caixa, b))) return false;
       return caixa.x + caixa.w > b.x && b.x + b.w > caixa.x
         && caixa.y + caixa.h > b.y && b.y + b.h > caixa.y;
     });
   };
 
-  const vagaDepoisDe = (ancora, forma) => {
+  /**
+   * `raia` (D2 de `draw-the-process-as-it-was-described`): a coluna continua do `autoPlace`, só o
+   * y vai para o centro da faixa dita. Sem ela, a linha do anterior — o comportamento de sempre.
+   * O nó continua filho do POOL: quem atualiza o `flowNodeRef` da raia é o bpmn-js, pela posição.
+   */
+  const noCentroDa = (raia, p) => {
+    if (!raia || !p || !Number.isFinite(raia.y) || !Number.isFinite(raia.height)) return p;
+    // ⚠ JÁ na raia dita, a vaga do bpmn-js fica: ela desvia do irmão (o 2º caminho de uma decisão
+    // nasce abaixo do 1º), e forçar o centro jogava os dois no mesmo ponto — medido ao vivo em
+    // 2026-12-03, "Abrir a OpenSpec" por cima de "Retomar a spec".
+    if (p.y >= raia.y && p.y <= raia.y + raia.height) return p;
+    return { x: p.x, y: Math.round(raia.y + raia.height / 2) };
+  };
+
+  const vagaDepoisDe = (ancora, forma, raia = null) => {
     let base = null;
     try { base = eventBus.fire('autoPlace', { source: ancora, shape: forma }) ?? null; } catch { base = null; }
     if (!base || !Number.isFinite(base.x) || !Number.isFinite(base.y)) return null;
+    base = noCentroDa(raia, base);
 
     const caixaEm = (p) => ({ x: p.x - forma.width / 2, y: p.y - forma.height / 2, w: forma.width, h: forma.height });
     let vaga = base;
@@ -586,7 +604,7 @@ export function criarAcessoBpmn(modelador) {
      * UM comando no commandStack (`appendShape`), com a vaga ja' resolvida: o Ctrl+Z do aluno
      * desfaz a forma e a ligacao de uma vez.
      */
-    criarDepoisDe({ ancora, tipo, nome = '' }) {
+    criarDepoisDe({ ancora, tipo, nome = '', raia = null }) {
       const alvo = ancora?.parent ?? canvas.getRootElement();
       // Sem a fabrica nao da' para medir a vaga: append cru, no ponto fixo — pode sobrepor.
       // Ali o nome vai como atributo e quem o poe no desenho e o `renomear` de quem chama.
@@ -599,7 +617,7 @@ export function criarAcessoBpmn(modelador) {
        * forma e estoura ao guardar no XML. Perguntar antes custa uma linha.
        */
       if (!aceita(forma, alvo)) throw new Error('sem_lugar_para_criar');
-      const novo = modeling.appendShape(ancora, forma, vagaDepoisDe(ancora, forma), alvo);
+      const novo = modeling.appendShape(ancora, forma, vagaDepoisDe(ancora, forma, raia), alvo);
       // Criar fora da area visivel e, para o aluno, nao ter criado nada. O botao de append do
       // bpmn-js tambem rola ate o elemento novo.
       try { canvas.scrollToElement(novo); } catch { /* sem o verbo: o elemento ja' esta la' */ }
@@ -621,7 +639,7 @@ export function criarAcessoBpmn(modelador) {
      * Na mesma sessao, o modelo tentou `renomear` num `Flow_...` que um desfazer ja' tinha
      * matado, e o rotulo "Nao" foi parar na seta que ENTRA no gateway.
      */
-    ramificar({ decisao, tipo, nome = '', rotulo = '' }) {
+    ramificar({ decisao, tipo, nome = '', rotulo = '', raia = null }) {
       const forma = formaDe(tipo, nome);
       const alvo = decisao?.parent ?? canvas.getRootElement();
       if (!aceita(forma, alvo)) throw new Error('sem_lugar_para_criar');
@@ -636,7 +654,7 @@ export function criarAcessoBpmn(modelador) {
         rotulada = true;
       });
       const novo = elementFactory
-        ? modeling.appendShape(decisao, forma, vagaDepoisDe(decisao, forma), alvo)
+        ? modeling.appendShape(decisao, forma, vagaDepoisDe(decisao, forma, raia), alvo)
         : modeling.appendShape(decisao, { type: tipo }, null, alvo);
       seNaoCorreu();
 
@@ -985,7 +1003,7 @@ export function criarAcessoBpmn(modelador) {
       return { fundo: ler('background-color'), borda: ler('border-color') };
     },
 
-    inserirEntre({ fluxo, tipo, nome = '' }) {
+    inserirEntre({ fluxo, tipo, nome = '', raia = null }) {
       const forma = formaDe(tipo, nome);
       /**
        * ABRIR ESPAÇO ANTES DE ENTRAR — senão o elemento novo nasce EM CIMA dos vizinhos.
@@ -1005,7 +1023,9 @@ export function criarAcessoBpmn(modelador) {
         const vao = (para.x ?? 0) - ((de.x ?? 0) + (de.width ?? 0));
         if (vao < precisa) empurrarParaDireita(para, precisa - vao);
       }
-      const ponto = meioDoFluxo(fluxo);
+      // Fora da linha do fluxo o `DropOnFlowBehavior` religa pelo meio da forma, e o
+      // `endireitarVizinhanca` refaz o traçado: a raia dita vale também no meio de um caminho.
+      const ponto = noCentroDa(raia, meioDoFluxo(fluxo));
       if (!ponto || !aceita(forma, fluxo, ponto)) throw new Error('sem_lugar_para_criar');
       // O endireitamento entra DENTRO do `shape.create` (ver `juntoDoComando`): antes, as 4 ou 5
       // chamadas de roteamento viravam 4 ou 5 `Ctrl+Z` que o aluno gastava antes de a forma sair.

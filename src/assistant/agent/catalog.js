@@ -18,6 +18,18 @@ import {
   CORES_DESTAQUE, DIRECOES_MOVER, EIXOS_ALINHAR, TETO_DE_CAMINHOS, TIPOS_CRIAVEIS,
 } from '../tools/escrita.js';
 
+/**
+ * A raia de um passo (D2 de `draw-the-process-as-it-was-described`). Uma declaração só, usada nas
+ * quatro ferramentas de criação: o juiz da descrição livre contou 11 tarefas na raia de outra
+ * pessoa porque o passo encadeado não tinha como dizer onde ficava.
+ */
+const RAIA_DO_PASSO = Object.freeze({
+  type: 'string',
+  description:
+    'Nome ou id da raia de QUEM faz este passo (ex.: "Tech lead"). Sem ela, fica na raia do '
+    + 'passo anterior.',
+});
+
 export const FERRAMENTAS = Object.freeze([
   {
     nome: 'lembrar',
@@ -187,6 +199,7 @@ export const FERRAMENTAS = Object.freeze([
             description: 'Tipo BPMN do elemento, sem o prefixo bpmn:.',
           },
           nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
+          raia: RAIA_DO_PASSO,
           depoisDe: {
             type: 'string',
             description: 'Id do elemento que vem ANTES. Use o id do contexto ou da busca.',
@@ -267,6 +280,7 @@ export const FERRAMENTAS = Object.freeze([
                   description: 'Tipo BPMN do passo, sem o prefixo bpmn:.',
                 },
                 nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
+                raia: RAIA_DO_PASSO,
               },
               required: ['tipo'],
             },
@@ -315,6 +329,7 @@ export const FERRAMENTAS = Object.freeze([
             description: 'Tipo BPMN do elemento que abre o caminho, sem o prefixo bpmn:.',
           },
           nome: { type: 'string', description: 'O r\u00f3tulo do elemento criado.' },
+          raia: RAIA_DO_PASSO,
           rotulo: {
             type: 'string',
             description: 'O r\u00f3tulo da SETA \u2014 a resposta que leva por este caminho.',
@@ -353,6 +368,7 @@ export const FERRAMENTAS = Object.freeze([
             type: 'string',
             description: 'O rótulo do gateway, do jeito que o aluno pergunta ("Componentes suficientes?").',
           },
+          raia: RAIA_DO_PASSO,
           depoisDe: {
             type: 'string',
             description: 'Id do elemento de onde a decisão sai. Sem ele a decisão nasce solta.',
@@ -386,6 +402,7 @@ export const FERRAMENTAS = Object.freeze([
                         description: 'Tipo BPMN do passo, sem o prefixo bpmn:.',
                       },
                       nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
+                      raia: RAIA_DO_PASSO,
                     },
                     required: ['tipo'],
                   },

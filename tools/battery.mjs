@@ -1506,6 +1506,74 @@ const CENARIOS = [
 ];
 
 /**
+ * RAIA POR PASSO (D2 de `draw-the-process-as-it-was-described`), contra o bpmn-js de verdade.
+ *
+ * O dublê prova o y pedido; só o bpmn-js prova o que o juiz da descrição livre mede: o passo
+ * DENTRO da faixa dita, com a seta saindo de uma raia e entrando na outra. A linha de base eram
+ * 11 tarefas na raia de outra pessoa (2026-12-03). Sem cota: o verbo vai pelo `ferramenta`.
+ */
+CENARIOS.push({
+  nome: 'raia por passo: dois passos seguidos em raias diferentes (D2)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `${MEDIR_SOBREPOSICAO}
+     const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     if (!entrada) return { ok: false, erro: 'a barra do modelador nao tem o input de arquivo' };
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_PROCESSO_PLANO)}], 'plano.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40; i++) {
+       await new Promise((r) => setTimeout(r, 250));
+       const d = window.__bpmnAssist.desenho;
+       if (d.nos.some((n) => n.id === 'Tarefa_1') && !d.nos.some((n) => n.tipo === 'Participant')) break;
+     }
+
+     await F('criar_pool', { nome: 'Pizzaria' });
+     await F('criar_raia', { nome: 'Atendimento' });
+     // D5: a segunda nomeia a faixa que o bpmn-js deixou, sem somar uma terceira.
+     await F('criar_raia', { nome: 'Cozinha' });
+     const raias = () => window.__bpmnAssist.desenho.nos.filter((n) => n.tipo === 'Lane');
+     const nomesDasRaias = raias().map((n) => n.nome);
+     const idDa = (nome) => (raias().find((n) => n.nome === nome) || {}).id;
+
+     const r = await F('criar_sequencia', {
+       depoisDe: 'Tarefa_1',
+       passos: [
+         { tipo: 'Task', nome: 'Cozinhar', raia: 'cozinha' },
+         { tipo: 'Task', nome: 'Servir', raia: idDa('Atendimento') },
+         { tipo: 'EndEvent', nome: 'Servido' },
+       ],
+     });
+     const ids = ((r && r.resultado && r.resultado.criados) || []).map((c) => c.id);
+     const onde = (id) => ['Atendimento', 'Cozinha'].filter((n) => window.__dentroDe(id, idDa(n)) === true);
+     const lugar = Object.fromEntries(ids.map((id, i) => [['Cozinhar', 'Servir', 'Servido'][i], onde(id)]));
+
+     const antes = window.__bpmnAssist.desenho.nos.length;
+     const recusa = await F('criar_elemento', { tipo: 'Task', nome: 'Entregar', depoisDe: ids[1], raia: 'Entregador' });
+
+     return {
+       ok: r && r.ok === true && ids.length === 3
+         && nomesDasRaias.length === 2 && nomesDasRaias.every(Boolean)
+         && window.__dentroDe('Inicio', idDa('Atendimento')) === true
+         && lugar.Cozinhar.join() === 'Cozinha' && lugar.Servir.join() === 'Atendimento'
+         && lugar.Servido.join() === 'Atendimento'
+         && ids.every((id) => (window.__sobrepoe(id) ?? []).length === 0)
+         && recusa && recusa.ok === false && /Atendimento/.test(JSON.stringify(recusa))
+         && window.__bpmnAssist.desenho.nos.length === antes,
+       lugar,
+       nomesDasRaias,
+       sobrepoe: Object.fromEntries(ids.map((id) => [id, window.__sobrepoe(id)])),
+       // Informativo: seta que atravessa caixa e' da familia "seta" (bloco 4), nao deste portao.
+       atravessa: Object.fromEntries(ids.map((id) => [id, window.__linhaAtravessa(id)])),
+       recusa: recusa ? (recusa.erro || recusa.motivo || JSON.stringify(recusa).slice(0, 200)) : null,
+     };`,
+  ],
+});
+
+/**
  * ---------------------------------------------------------------- canal da pagina + candidatos
  *
  * SEM COTA e contra o bpmn-js de verdade. O socket e o duble (os frames sao copias do protocolo
