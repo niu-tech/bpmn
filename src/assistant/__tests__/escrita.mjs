@@ -137,6 +137,15 @@ testAsync('vaga ocupada por vizinho NÃO ligado: empurra para a direita até cab
   assert.deepEqual(chamadas.find((c) => c.fn === 'appendShape').posicao, { x: 420, y: 200 });
 });
 
+testAsync('vaga INTEIRA dentro de uma tarefa tambem e ocupada: o losango pequeno nao some na caixa', async () => {
+  // Corrida 16 de 04/12: "E uma mudanca nova?" (50 px) nasceu inteira dentro de "Cadastrar".
+  const { exec, chamadas, raiz, guardar } = montar();
+  guardar({ id: 'StartEvent_1', type: 'bpmn:StartEvent', parent: raiz, businessObject: {}, x: 100, y: 200, width: 36, height: 36, incoming: [], outgoing: [] });
+  guardar({ id: 'Task_grande', type: 'bpmn:Task', parent: raiz, businessObject: { name: 'Cadastrar' }, x: 220, y: 150, width: 140, height: 100 });
+  await exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'Nova?', depoisDe: 'StartEvent_1' });
+  assert.notDeepEqual(chamadas.find((c) => c.fn === 'appendShape').posicao, { x: 280, y: 200 });
+});
+
 testAsync('raia NÃO é obstáculo: o elemento não foge da vaga por estar dentro de um pool', async () => {
   // ⚠ Medido ao vivo em 2026-11-14: o botão de append do PRÓPRIO bpmn-js põe a tarefa no mesmo
   // ponto que nós e ela encosta 3 px na borda da raia de cima — raias dividem borda. Enquanto a
@@ -1677,6 +1686,22 @@ testAsync('D3: "se sim, segue direto" nao cria tarefa -- a seta Sim vai ao prime
   assert.equal(r.rotulados, 2);
 });
 
+testAsync('ramificar com uma resposta que a decisao JA tem recusa e diz para onde ela leva', async () => {
+  // Corrida 18 de 04/12: "Foi aceita?" com "Nao -> Ajustar" e mais ramificar(Nao, para: Revisar).
+  const { exec, acesso } = comInicio();
+  const revisar = (await exec.criar_elemento({ tipo: 'Task', nome: 'Revisar', depoisDe: 'StartEvent_1' })).criado.id;
+  const d = await exec.criar_decisao({ pergunta: 'Foi aceita?', depoisDe: revisar,
+    caminhos: [{ rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Ajustar' }] }, { rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Arquivar' }] }] });
+  const saidas = () => acesso.entradasESaidas(d.decisao.id).saidas.length;
+  const antes = saidas();
+  await assert.rejects(() => exec.ramificar({ decisao: d.decisao.id, rotulo: 'Não', para: revisar }),
+    (e) => e.nome === ERROS_ESCRITA.JA_EXISTE && /Ajustar/.test(e.message) && /conectar\(de: "/.test(e.message));
+  assert.equal(saidas(), antes);
+  // O mesmo destino de novo e a seta que ja existe: nao recusa.
+  const ajustar = saidaRotulada(acesso, d.decisao.id, 'Nao').target.id;
+  assert.equal((await exec.ramificar({ decisao: d.decisao.id, rotulo: 'Nao', para: ajustar })).ligou.id, ajustar);
+});
+
 testAsync('D3: "se nao, volta para X" liga em X pelo NOME e nao repete X', async () => {
   const { exec, acesso } = comInicio();
   const revisar = (await exec.criar_elemento({ tipo: 'Task', nome: 'Revisar entrega', depoisDe: 'StartEvent_1' })).criado.id;
@@ -1713,7 +1738,7 @@ testAsync('D3: caminho vazio com para so liga; todos vazios abrem a juncao pela 
   assert.equal(saidaRotulada(acesso, r.decisao.id, 'Nao')?.target?.id, revisar);
 
   // `ramificar` com `para`, sozinho: nada criado, a seta rotulada existe.
-  const gw = (await exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'De novo?', depoisDe: r.depois[0].id })).criado.id;
+  const gw = (await exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'De novo?' })).criado.id;
   const n = acesso.elementos().length;
   const ramo = await exec.ramificar({ decisao: gw, rotulo: 'Sim', para: 'Revisar' });
   assert.equal(ramo.criado, null);
@@ -1841,6 +1866,20 @@ testAsync('ancora VELHA no mesmo lote: o segundo passo depois do inicio vai para
   assert.equal(r.ancoraPedida?.id, 'StartEvent_1');
 });
 
+testAsync('passo depois de uma fila que JA FECHOU com fim entra antes do fim, e o fim continua o fim', async () => {
+  // Corrida 14 de 04/12: "Lancar -> Fim da tarefa" e, depois, "Revisar" depois de "Lancar" saia do FIM.
+  const { exec, acesso } = comInicio({ regras: () => true }); // entrar antes do fim e o `entre`
+  const [lancar, fim] = (await exec.criar_sequencia({ depoisDe: 'StartEvent_1', passos: [{ tipo: 'Task', nome: 'Lancar' }, { tipo: 'EndEvent', nome: 'Fim' }] })).criados.map((c) => c.id);
+  const r = await exec.criar_elemento({ tipo: 'Task', nome: 'Revisar', depoisDe: lancar });
+  assert.equal(acesso.entradasESaidas(lancar).saidas[0]?.target?.id, r.criado.id);
+  assert.equal(acesso.entradasESaidas(r.criado.id).saidas[0]?.target?.id, fim);
+  assert.deepEqual(acesso.entradasESaidas(fim).saidas, []);
+  // E pedido depois do proprio fim, tambem.
+  const r2 = await exec.criar_elemento({ tipo: 'Task', nome: 'Arquivar', depoisDe: fim });
+  assert.equal(acesso.entradasESaidas(r2.criado.id).saidas[0]?.target?.id, fim);
+  assert.deepEqual(acesso.entradasESaidas(fim).saidas, []);
+});
+
 testAsync('fila sem ancora com dentroDe o POOL tambem segue de onde o processo parou', async () => {
   // Corrida por voz 1 de 04/12: dentroDe = pool, e "Receber" nasceu solto ao lado do inicio.
   const { exec, acesso } = comInicio();
@@ -1903,6 +1942,135 @@ testAsync('caminho de UM passo com o nome de uma tarefa de ANTES da decisao volt
   assert.match(d.voltouAoQueExiste ?? '', /"Nao" volta para "Implementar as tarefas"/);
   // Nome de tarefa que NÃO vem antes (outro ramo, ou nenhum) continua criando o passo.
   assert.ok(acesso.elementos().some((e) => e.businessObject?.name === 'Validar'));
+});
+
+testAsync('caminho com o passo de ANTES e para nele mesmo, e decisao sem depoisDe: volta, sem criar outro', async () => {
+  // Corrida 7 de 04/12: passos [Implementar] com para: Implementar criou o segundo "Implementar".
+  const { exec, acesso } = comInicio();
+  const impl = (await exec.criar_elemento({ tipo: 'UserTask', nome: 'Implementar as tarefas', depoisDe: 'StartEvent_1' })).criado.id;
+  await exec.criar_elemento({ tipo: 'ServiceTask', nome: 'Registrar andamento', depoisDe: impl });
+  const d = await exec.criar_decisao({
+    pergunta: 'Todas concluidas?',
+    caminhos: [{ rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Validar' }] },
+      { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Implementar as tarefas' }], para: impl }],
+  });
+  const iguais = acesso.elementos().filter((e) => /implementar as tarefas/i.test(e.businessObject?.name ?? ''));
+  assert.equal(iguais.length, 1, 'criou outro Implementar');
+  assert.equal(saidaRotulada(acesso, d.decisao.id, 'Nao')?.target?.id, impl);
+});
+
+testAsync('caminho aberto ligado na decisao seguinte: o caminho que "cadastra e segue" e avisado, nao ligado', async () => {
+  // Corrida 7 de 04/12: "Cadastrar" ficou solto e "Mudanca nova?" so recebeu o "Sim".
+  const { exec, acesso } = comInicio();
+  const d = await exec.criar_decisao({
+    pergunta: 'Ja esta na base?', depoisDe: 'StartEvent_1',
+    caminhos: [{ rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Cadastrar' }] }, { rotulo: 'Sim' }],
+  });
+  const cadastrar = d.caminhos[0].criados[0].id;
+  const r = await exec.criar_decisao({
+    pergunta: 'Mudanca nova?',
+    caminhos: [{ rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Abrir' }] }, { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Retomar' }] }],
+  });
+  assert.equal(saidaRotulada(acesso, d.decisao.id, 'Sim')?.target?.id, r.decisao.id);
+  assert.deepEqual(r.aindaSoltos?.map((e) => e.id), [cadastrar]);
+  assert.ok((r.avisoSoltos ?? '').includes(`conectar(de: "${cadastrar}", para: "${r.decisao.id}")`), r.avisoSoltos);
+  assert.equal(acesso.entradasESaidas(cadastrar).saidas.length, 0, 'ligou sozinho');
+});
+
+testAsync('passo sem raia pendurado no caminho ABERTO fica na raia da decisao, nao onde o autoPlace desviou', async () => {
+  // Corrida 15 de 04/12: a direita da decisao tinha "Cadastrar", o autoPlace desceu, e
+  // "E uma mudanca nova?" caiu na raia do tech lead.
+  const g = montarGeometria();
+  const d = await g.exec.criar_decisao({
+    pergunta: 'Tem estoque?', raia: 'Lane_cima', depoisDe: 'Task_2',
+    caminhos: [{ rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Pedir' }] }, { rotulo: 'Sim' }],
+  });
+  // O dublê nao guarda a vaga na forma: a decisao fica onde o append a pos (centro y 200).
+  const [vagaDaDecisao] = posicoesDoAppend(g);
+  Object.assign(g.acesso.porId(d.decisao.id), { x: vagaDaDecisao.x - 25, y: vagaDaDecisao.y - 25, width: 50, height: 50 });
+  const bus = g.modelador.get('eventBus');
+  const original = bus.fire;
+  bus.fire = (nome, dados) => { const p = original.call(bus, nome, dados); return p && { x: p.x, y: p.y + 300 }; };
+  await g.exec.criar_elemento({ tipo: 'Task', nome: 'Separar' });
+  const separar = posicoesDoAppend(g).at(-1);
+  assert.equal(separar.y, 200, 'saiu da raia de quem decidiu');
+});
+
+testAsync('a raia escrita na PERGUNTA vira a raia da decisao, e o resultado lembra do trabalho de antes', async () => {
+  // Corrida 7 de 04/12: "(Tech lead) Revisao aceita?" ficou na raia da pessoa, sem "Revisar".
+  const g = montarGeometria();
+  const d = await g.exec.criar_decisao({
+    pergunta: '(Atendimento) Foi aceita?', depoisDe: 'Task_2',
+    caminhos: [{ rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Arquivar' }] }],
+  });
+  assert.equal(d.decisao.nome, 'Foi aceita?');
+  const [gw] = posicoesDoAppend(g);
+  assert.equal(gw.y, 200, 'a decisao nao foi para a raia da pergunta');
+  assert.match(d.raiaNaPergunta ?? '', /entre: \["Task_2", "/);
+});
+
+testAsync('a mesma raia pedida duas vezes nao cria outra', async () => {
+  // Corrida 6 de 04/12: "Claude" duas vezes, e uma raia vazia no desenho.
+  const { exec, acesso } = comInicio();
+  await exec.criar_pool({ nome: 'Time' });
+  await exec.criar_raia({ nome: 'Pessoa' });
+  const primeira = await exec.criar_raia({ nome: 'Claude' });
+  const segunda = await exec.criar_raia({ nome: 'claude' });
+  assert.equal(segunda.jaExistia, true);
+  assert.equal(segunda.criada.id, primeira.criada.id);
+  assert.equal(acesso.elementos().filter((e) => e.type === 'bpmn:Lane').length, 2);
+});
+
+testAsync('passo com depoisDe = a decisao sem caminho aberto entra na JUNCAO, nao abre caminho sem resposta', async () => {
+  // Corrida 9 de 04/12: "nos dois casos, implementa" com depoisDe = "Mudanca nova?" abriu um 3o caminho.
+  const { exec, acesso } = comInicio();
+  const d = await exec.criar_decisao({
+    pergunta: 'Mudanca nova?', depoisDe: 'StartEvent_1',
+    caminhos: [{ rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Acrescentar' }] }, { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Retomar' }] }],
+  });
+  const r = await exec.criar_elemento({ tipo: 'Task', nome: 'Implementar', depoisDe: d.decisao.id });
+  assert.equal(acesso.entradasESaidas(d.decisao.id).saidas.length, 2, 'abriu um caminho novo');
+  for (const c of d.caminhos) assert.equal(acesso.entradasESaidas(c.criados[0].id).saidas[0]?.target?.id, r.criado.id);
+  assert.match(r.juncaoDe ?? '', /se juntam/);
+});
+
+testAsync('saida nova de uma decisao sem resposta escrita e dita, com o id da seta', async () => {
+  // Corrida 8 de 04/12: "Foi aceita?" -> "Arquivar" pela fila, sem o "Sim".
+  const { exec, acesso } = comInicio();
+  const t1 = (await exec.criar_elemento({ tipo: 'Task', nome: 'Revisar', depoisDe: 'StartEvent_1' })).criado.id;
+  const d = await exec.criar_decisao({
+    pergunta: 'Foi aceita?', depoisDe: t1,
+    caminhos: [{ rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Ajustar' }], para: t1 }, { rotulo: 'Talvez', passos: [{ tipo: 'EndEvent', nome: 'Fim' }] }],
+  });
+  const r = await exec.criar_elemento({ tipo: 'Task', nome: 'Arquivar', depoisDe: d.decisao.id });
+  const seta = acesso.entradasESaidas(r.criado.id).entradas[0];
+  assert.ok((r.semResposta ?? '').includes(`renomear(id: "${seta.id}"`), r.semResposta);
+});
+
+testAsync('conectar que volta MUITOS passos e dito para conferir; o laco curto nao', async () => {
+  // Corridas 7 e 9 de 04/12: "ajusta e volta para a revisao" ligado no primeiro passo do processo.
+  const { exec } = comInicio();
+  const r1 = (await exec.criar_sequencia({ depoisDe: 'StartEvent_1', passos: ['Pegar', 'Implementar', 'Validar', 'Lancar', 'Revisar'].map((nome) => ({ tipo: 'Task', nome })) })).criados;
+  const ajustar = (await exec.criar_elemento({ tipo: 'Task', nome: 'Ajustar', depoisDe: r1.at(-1).id })).criado.id;
+  const curta = await exec.conectar({ de: ajustar, para: r1.at(-1).id });
+  assert.equal(curta.voltaLonga, undefined);
+  const longa = await exec.conectar({ de: ajustar, para: r1[0].id });
+  assert.ok((longa.voltaLonga ?? '').includes('volta para "Pegar", 5 passos antes de "Ajustar" (o passo logo antes é "Revisar")'), longa.voltaLonga);
+});
+
+testAsync('passo sem ancora com caminho ABERTO nasce DEPOIS da decisao dele, pendurado nela', async () => {
+  // Corrida 11 de 04/12: "Mudanca nova?" (com raia, sem ancora) nasceu no comeco da raia.
+  const m = comInicio();
+  const d = await m.exec.criar_decisao({
+    pergunta: 'Ja esta na base?', depoisDe: 'StartEvent_1',
+    caminhos: [{ rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Cadastrar' }] }, { rotulo: 'Sim' }],
+  });
+  const antes = m.chamadas.length;
+  const r = await m.exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'Mudanca nova?' });
+  const nova = m.chamadas.slice(antes).find((c) => c.fn === 'appendShape' || c.fn === 'createShape');
+  assert.equal(nova?.fn, 'appendShape', 'nasceu solto, sem ancora');
+  assert.equal(saidaRotulada(m.acesso, d.decisao.id, 'Sim')?.target?.id, r.criado.id);
+  assert.equal(m.acesso.entradasESaidas(d.decisao.id).saidas.length, 2, 'seta a mais da decisao');
 });
 
 testAsync('volta DIRETO para o passo de antes da decisao: o resultado sugere o passo que falta, e a sugestao funciona', async () => {

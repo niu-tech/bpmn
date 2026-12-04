@@ -287,6 +287,43 @@ export function criarExecutoresDeEscrita({
   };
 
   /**
+   * A SAÍDA NOVA DE UMA DECISÃO sem a resposta escrita, quando as outras têm (corrida 8 de 04/12:
+   * "Foi aceita?" → "Arquivar" pela fila com `depoisDe` = a decisão). Dito com o id da seta.
+   */
+  const semRespostaDe = (gw, alvo) => {
+    if (!gw || !alvo || !/ExclusiveGateway|InclusiveGateway/.test(String(gw.type))) return null;
+    const saidas = acesso.entradasESaidas(gw.id).saidas.filter((f) => String(f.type) === 'bpmn:SequenceFlow');
+    const nova = saidas.find((f) => f.target?.id === alvo.id);
+    if (!nova || nomeDe(nova) || !saidas.some((f) => f !== nova && nomeDe(f))) return null;
+    return `a saída de "${nomeDe(gw) || gw.id}" para "${nomeDe(alvo) || alvo.id}" não tem resposta escrita: `
+      + `renomear(id: "${nova.id}", nome: a resposta que o aluno disse)`;
+  };
+  /**
+   * A VOLTA QUE PULA O PROCESSO: "ajusta e volta para a revisão" ligado no PRIMEIRO passo (corridas
+   * 7 e 9 de 04/12, as duas sem o "Ajustar"). Volta é seta para quem já vem antes; até 3 passos
+   * é o laço de sempre (refazer, revisar). Mais que isso vai dito, para o modelo conferir.
+   */
+  const voltaLonga = (de, para) => {
+    const dist = new Map([[para.id, 0]]);
+    const fila = [para];
+    while (fila.length) {
+      const e = fila.shift();
+      for (const f of acesso.entradasESaidas(e.id).saidas) {
+        const t = f.target;
+        if (!t || dist.has(t.id) || String(f.type) !== 'bpmn:SequenceFlow') continue;
+        dist.set(t.id, dist.get(e.id) + 1);
+        fila.push(t);
+      }
+    }
+    const n = dist.get(de.id);
+    if (n == null || n <= 3) return null;
+    const antes = acesso.entradasESaidas(de.id).entradas.map((c) => c.source).find((x) => x && x.id !== para.id);
+    return `a seta volta para "${nomeDe(para) || para.id}", ${n} passos antes de "${nomeDe(de) || de.id}"`
+      + (antes ? ` (o passo logo antes é "${nomeDe(antes) || antes.id}")` : '')
+      + ': confira se é para lá que o aluno disse que volta; e, se alguém faz algo antes de voltar (ajustar), esse trabalho é um passo';
+  };
+
+  /**
    * Por id ou pelo NOME, como o aluno fala ("volta para Revisar entrega"). O nome é o que serve
    * dentro de uma chamada só (D3): o id de um passo criado nela o modelo ainda não conhece.
    * ⚠ Setas ficam fora: "Sim" é rótulo de seta e não pode virar destino.
@@ -455,9 +492,31 @@ export function criarExecutoresDeEscrita({
         if (p !== ancora && !saiSeq(p).length && !/Gateway/.test(String(p.type))) { ancoraPedida = ancora; ancora = p; }
       }
 
+      /**
+       * DEPOIS DO FIM É ANTES DELE. O modelo fechou a fila cedo ("Lançar → Fim da tarefa") e, no
+       * turno seguinte, "Revisar" depois de "Lançar" virou depois do FIM (corrida 14 de 04/12):
+       * seta saindo de evento de fim, dois `desfazer`, a revisão solta e o modelo parado,
+       * perguntando se podia apagar o fim. Com uma entrada só, o passo entra antes do fim.
+       */
+      const antesDoFim = ancora && !comoRamo && tipoBpmn !== 'bpmn:EndEvent' && /EndEvent/.test(String(ancora.type))
+        ? acesso.entradasESaidas(ancora.id).entradas.filter((f) => String(f.type) === 'bpmn:SequenceFlow')
+        : [];
+
       let juntar = [];
+      let depoisDaDecisao = null;
       if (!anterior && !comoRamo) {
-        if (ancora && /Gateway/.test(String(ancora.type))) juntar = soltasDepoisDe(ancora);
+        if (ancora && /Gateway/.test(String(ancora.type))) {
+          juntar = soltasDepoisDe(ancora);
+          /**
+           * "NOS DOIS CASOS, IMPLEMENTA" com `depoisDe` = a decisão (corrida 9 de 04/12): sem
+           * caminho aberto nela, o que vem depois da decisão é a JUNÇÃO dos caminhos que pararam,
+           * não um caminho novo sem resposta. Caminho novo de verdade é `ramificar`.
+           */
+          if (juntar.length && !abertos.some((a) => a.decisao === ancora.id)) {
+            depoisDaDecisao = ancora;
+            ancora = juntar.pop();
+          }
+        }
         // Um início novo é começo, não continuação: nasce solto como sempre.
         else if (!ancora && tipoBpmn !== 'bpmn:StartEvent' && (!dentro || /Lane|Participant/.test(String(dentro.type)))) {
           /**
@@ -469,6 +528,18 @@ export function criarExecutoresDeEscrita({
           if (juntar.length) {
             ancora = juntar.pop();
             faixa = faixa ?? dentro;
+          }
+          /**
+           * E com caminho aberto, o passo nasce DEPOIS da decisão dele, não solto no começo da
+           * raia: na corrida 11 de 04/12, "É uma mudança nova?" (com raia, sem âncora) nasceu ao
+           * lado de "Receber task", e a seta "Sim" voltava para trás até ela. A seta que o bpmn-js
+           * cria junto é o próprio caminho aberto: a ligação abaixo a acha e escreve a resposta.
+           */
+          const aberta = abertos.length ? acesso.porId(abertos.at(-1).decisao) : null;
+          if (!ancora && aberta) {
+            ancora = aberta;
+            // Sem raia dita, a vaga fica na raia da decisão (`vagaDepoisDe`, corrida 15 de 04/12).
+            faixa = faixa ?? (/Lane/.test(String(dentro?.type)) ? dentro : null);
           }
         }
       }
@@ -545,6 +616,10 @@ export function criarExecutoresDeEscrita({
               `não há fluxo de ${anterior.id} para ${seguinte.id}; ligue os dois antes, ou use depoisDe`,
             );
           }
+          criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+        } else if (antesDoFim.length === 1) {
+          fluxoPartido = antesDoFim[0];
+          encadeou = { de: resumir(fluxoPartido.source), para: resumir(ancora) };
           criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
         } else if (ancora) {
           /**
@@ -639,6 +714,15 @@ export function criarExecutoresDeEscrita({
           if (c && acesso.porId(c.id)) caminhoAbertoLigado.push({ decisao: a.decisao, rotulo: a.rotulo });
         } catch { /* a regra do BPMN recusou: o caminho segue aberto no desenho, e o fato diz */ }
       }
+      /**
+       * "CADASTRA E SEGUE; SE SIM, SEGUE DIRETO": o caminho aberto ligou aqui, e o caminho com
+       * passos da MESMA decisão terminou solto (corrida 7 de 04/12: "Cadastrar" ficou sem seguir
+       * para "Mudança nova?"). Juntar sozinho erra quando o passo novo é o conteúdo do caminho
+       * aberto (corrida por voz 1), e só a fala separa os dois casos: a ponta vai DITA, com a ligação.
+       */
+      const aindaSoltos = caminhoAbertoLigado
+        .flatMap((a) => (acesso.porId(a.decisao) ? soltasDepoisDe(acesso.porId(a.decisao)) : []))
+        .filter((e, i, l) => e.id !== confirmado.id && l.findIndex((x) => x.id === e.id) === i);
       const juntou = [];
       for (const s of juntar) {
         if (s.id === confirmado.id || !acesso.porId(s.id)) continue;
@@ -647,15 +731,24 @@ export function criarExecutoresDeEscrita({
         } catch { /* a regra do BPMN recusou (outro pool): a ponta segue solta, e a leitura mostra */ }
       }
       const { entradas, saidas } = acesso.entradasESaidas(confirmado.id);
+      const semResposta = semRespostaDe(ancora, confirmado);
       return {
         criado: resumir(confirmado),
+        ...(semResposta ? { semResposta } : {}),
         // O que veio de onde o processo parou, sem o modelo pedir: dito, para ele não ligar de novo.
         ...((!depoisDe || ancoraPedida) && ancora ? { seguiuDe: resumir(ancora) } : {}),
         ...(ancoraPedida ? { ancoraPedida: resumir(ancoraPedida) } : {}),
+        ...(depoisDaDecisao ? { juncaoDe: `entrou onde os caminhos de "${nomeDe(depoisDaDecisao) || depoisDaDecisao.id}" se juntam, não como caminho novo dela` } : {}),
         ...(juntou.length ? { juntou } : {}),
         // Quando há âncora o bpmn-js cria a ligação junto. Dizer isso evita o agente ligar de novo.
         ligadoA: ancora ? resumir(ancora) : null,
         ...(caminhoAbertoLigado.length ? { caminhoAbertoLigado } : {}),
+        ...(aindaSoltos.length ? {
+          aindaSoltos: aindaSoltos.map(resumir),
+          avisoSoltos: aindaSoltos.map((e) => `"${nomeDe(e) || e.id}" [${e.id}] terminou solto num caminho da mesma `
+            + `decisão: se ele também segue para "${rotuloPedido || confirmado.id}", ligue com `
+            + `conectar(de: "${e.id}", para: "${confirmado.id}")`).join(' · '),
+        } : {}),
         ligacao: entradas[0] ? resumir(entradas[0]) : null,
         // Inserido no meio: o bpmn-js religou os dois lados, então ele JÁ está no caminho.
         inseridoEntre: anterior
@@ -855,8 +948,6 @@ export function criarExecutoresDeEscrita({
         );
       }
 
-      exigirRaia(raia);
-      for (const p of [...trilhas.flatMap((t) => t.passos), ...junta]) exigirRaia(p.raia);
 
       /**
        * "SENÃO, VOLTA PARA IMPLEMENTAR" PEDIDO COMO PASSO. O caminho criava um segundo
@@ -864,13 +955,49 @@ export function criarExecutoresDeEscrita({
        * de uma tarefa que vem ANTES da decisão é a volta até ela: vira `para`, e o resultado diz.
        * ponytail: só o nome igual (sem acento e caixa); o mais perto, subindo pelas entradas.
        */
+      /**
+       * QUEM DECIDE ESCRITO NA PERGUNTA: "(Tech lead) Revisão aceita?" (corrida 7 de 04/12). O
+       * modelo não deu `raia` e pôs a raia no nome, e a decisão caiu na raia de quem fez o passo de
+       * antes. A raia sai do nome e vira a da decisão; o resultado lembra do trabalho de antes.
+       */
+      let texto = typeof pergunta === 'string' ? pergunta.trim() : pergunta;
+      let raiaDaPergunta = null;
+      if (typeof texto === 'string') {
+        const m = /^\(([^)]+)\)\s*|^([^:?]{2,40}):\s+/.exec(texto);
+        const quem = m ? (m[1] ?? m[2]) : null;
+        raiaDaPergunta = quem ? acesso.elementos().find((e) => String(e?.type) === 'bpmn:Lane' && chave(nomeDe(e)) === chave(quem)) ?? null : null;
+        if (raiaDaPergunta) texto = texto.slice(m[0].length);
+      }
+      const raiaDaDecisao = raia ?? raiaDaPergunta?.id;
+      exigirRaia(raiaDaDecisao);
+      for (const p of [...trilhas.flatMap((t) => t.passos), ...junta]) exigirRaia(p.raia);
+
+      const comandosAntes = contarComandos();
+      const retratoAntes = retrato();
+
+      // 1. O GATEWAY. Falha aqui ⇒ lança: nada foi desenhado, e a recusa nomeada é o resultado.
+      const gw = await exec.criar_elemento({
+        tipo: tipo ?? 'ExclusiveGateway',
+        nome: typeof texto === 'string' ? comoPergunta(texto) : undefined,
+        raia: raiaDaDecisao,
+        ...(typeof depoisDe === 'string' && depoisDe.trim() ? { depoisDe } : {}),
+      });
+      const idDaDecisao = gw?.criado?.id ?? null;
+      if (!idDaDecisao) throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'a decisão não apareceu no registro');
+
+      /**
+       * "SENÃO, VOLTA PARA IMPLEMENTAR" PEDIDO COMO PASSO. O caminho criava um segundo
+       * "Implementar as tarefas" (juiz de 04/12, família «repetida»). Caminho de UM passo com o nome
+       * de uma tarefa que vem ANTES da decisão é a volta até ela: vira `para`, e o resultado diz.
+       * Vale com o `para` apontando para ela mesma (corrida 7: passos [Implementar] e para:
+       * Implementar) e sem `depoisDe`: a busca sobe pelas entradas da decisão já desenhada.
+       * ponytail: só o nome igual (sem acento e caixa); o mais perto, subindo pelas entradas.
+       */
       const voltas = [];
-      let daqui = null;
-      try { daqui = typeof depoisDe === 'string' && depoisDe.trim() ? exigirElemento(depoisDe) : null; } catch { /* a recusa sai abaixo */ }
-      if (daqui) {
+      {
         const anteriores = new Map();
-        const fila = [daqui];
-        const vistos = new Set();
+        const fila = acesso.entradasESaidas(idDaDecisao).entradas.map((c) => c.source);
+        const vistos = new Set([idDaDecisao]);
         while (fila.length) {
           const e = fila.shift();
           if (!e || vistos.has(e.id)) continue;
@@ -880,26 +1007,19 @@ export function criarExecutoresDeEscrita({
           for (const c of acesso.entradasESaidas(e.id).entradas) fila.push(c.source);
         }
         for (const t of trilhas) {
-          const alvo = !t.para && t.passos.length === 1 ? anteriores.get(chave(t.passos[0].nome)) : null;
-          if (!alvo) continue;
+          const alvo = t.passos.length === 1 ? anteriores.get(chave(t.passos[0].nome)) : null;
+          if (!alvo || (t.para && t.para !== alvo.id && chave(t.para) !== chave(nomeDe(alvo)))) continue;
           voltas.push(`"${t.rotulo}" volta para "${nomeDe(alvo)}" [${alvo.id}], que já existe: não criei outro`);
           t.para = alvo.id;
           t.passos = [];
         }
       }
-
-      const comandosAntes = contarComandos();
-      const retratoAntes = retrato();
-
-      // 1. O GATEWAY. Falha aqui ⇒ lança: nada foi desenhado, e a recusa nomeada é o resultado.
-      const gw = await exec.criar_elemento({
-        tipo: tipo ?? 'ExclusiveGateway',
-        nome: typeof pergunta === 'string' ? comoPergunta(pergunta) : undefined,
-        raia,
-        ...(typeof depoisDe === 'string' && depoisDe.trim() ? { depoisDe } : {}),
-      });
-      const idDaDecisao = gw?.criado?.id ?? null;
-      if (!idDaDecisao) throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'a decisão não apareceu no registro');
+      const antesDaDecisao = acesso.entradasESaidas(idDaDecisao).entradas[0]?.source ?? null;
+      const raiaNaPergunta = raiaDaPergunta
+        ? `a pergunta trazia a raia "${nomeDe(raiaDaPergunta)}": tirei do nome e pus a decisão nela. Se a fala `
+          + 'diz o que essa pessoa faz antes de decidir (revisar, conferir), esse trabalho é um passo antes da '
+          + `decisão: criar_elemento(entre: ["${antesDaDecisao?.id ?? '…'}", "${idDaDecisao}"], raia: "${nomeDe(raiaDaPergunta)}")`
+        : null;
 
       const feitos = trilhas.map((t) => ({ rotulo: t.rotulo, criados: [] }));
       let parou = null;
@@ -1022,6 +1142,8 @@ export function criarExecutoresDeEscrita({
         decisao: gw.criado,
         // O caminho aberto de uma decisão anterior que ESTA decisão recebeu: já está ligado.
         ...(gw.caminhoAbertoLigado ? { caminhoAbertoLigado: gw.caminhoAbertoLigado } : {}),
+        ...(gw.aindaSoltos ? { aindaSoltos: gw.aindaSoltos, avisoSoltos: gw.avisoSoltos } : {}),
+        ...(raiaNaPergunta ? { raiaNaPergunta } : {}),
         caminhos: feitos,
         ...(junta.length ? { depois: depoisCriados } : {}),
         // O que ficou esperando o próximo passo — dito, para o modelo não ligar de novo à mão.
@@ -1081,6 +1203,24 @@ export function criarExecutoresDeEscrita({
       const marca = typeof rotulo === 'string' ? rotulo.trim() : '';
       if (!marca) {
         throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, 'rotulo é a resposta que leva por este caminho (ex.: Sim, Não)');
+      }
+      /**
+       * A MESMA RESPOSTA DUAS VEZES. "Foi aceita?" com "Não → Ajustar" e o modelo pediu também
+       * `ramificar(Não, para: Revisar)` para dizer "e volta para a revisão" (corrida 18 de 04/12): dois
+       * "Não" saindo do losango. A volta é de "Ajustar", não da decisão. Pedir o mesmo destino de novo
+       * continua valendo (é a seta que já existe).
+       */
+      const jaVai = acesso.entradasESaidas(alvo.id).saidas
+        .find((f) => String(f.type) === 'bpmn:SequenceFlow' && chave(nomeDe(f)) === chave(marca));
+      const pedido = typeof para === 'string' && para.trim() ? exigirElemento(para.trim(), 'para') : null;
+      if (jaVai && (!pedido || jaVai.target?.id !== pedido.id)) {
+        const onde = jaVai.target;
+        throw nomeado(
+          ERROS_ESCRITA.JA_EXISTE,
+          `"${nomeDe(alvo) || alvo.id}" já tem a resposta "${marca}", que leva a "${nomeDe(onde) || onde?.id}" [${onde?.id}]; `
+          + 'duas setas com a mesma resposta não dizem por onde ir. Se depois desse passo o processo volta, '
+          + `ligue o passo: conectar(de: "${onde?.id}", para: …). Se a resposta é outra, use outro rótulo`,
+        );
       }
 
       /**
@@ -1203,9 +1343,13 @@ export function criarExecutoresDeEscrita({
         if (!nomeDe(conexao)) acesso.renomear({ el: conexao, nome: resposta });
       }
 
+      const volta = String(conexao.type) === 'bpmn:SequenceFlow' ? voltaLonga(origem, destino) : null;
+      const semResposta = resposta ? null : semRespostaDe(origem, destino);
       return {
         ligou: { de: resumir(origem), para: resumir(destino) },
         ...(resposta ? { resposta } : {}),
+        ...(volta ? { voltaLonga: volta } : {}),
+        ...(semResposta ? { semResposta } : {}),
         // `SequenceFlow` ou `MessageFlow`: quem decidiu foi a regra do BPMN dentro do bpmn-js.
         tipoDaLigacao: tipoCurto(conexao.type),
         id: conexao.id,
@@ -1313,6 +1457,14 @@ export function criarExecutoresDeEscrita({
 
       const rotulo = typeof nome === 'string' ? nome.trim() : '';
       const raiasAntes = acesso.raiasDe(alvo).length;
+      // A MESMA raia pedida de novo (corrida 6 de 04/12: "Claude" duas vezes, uma vazia no desenho).
+      const igual = rotulo ? acesso.raiasDe(alvo).find((r) => chave(nomeDe(r)) === chave(rotulo)) : null;
+      if (igual) {
+        return {
+          criada: resumir(igual), em: resumir(alvo), jaExistia: true, raiasAgora: raiasAntes, raiasAntes,
+          aviso: `a raia "${nomeDe(igual)}" já existe aqui [${igual.id}]: não criei outra`,
+        };
+      }
       /**
        * RAIA SEM ÓRFÃ (D5 de `draw-the-process-as-it-was-described`).
        *

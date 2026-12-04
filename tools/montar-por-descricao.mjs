@@ -251,6 +251,15 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
       defeitos.push({ tipo: 'raia', onde: nome(f.id), porque: `passa da divisa da raia "${dona.nome}"` });
     }
   }
+  // EM CIMA DO NOME DA RAIA: o pool nasce com 20 px de folga e a faixa do nome (30 px no modelo) cai
+  // em cima do que estava na borda ("Pessoa do time" cortando o início em todas as corridas de 04/12).
+  // A largura da faixa na tela é a distância da raia à borda do pool, então vale em qualquer zoom.
+  for (const l of formas.filter((f) => f.tipo === 'Lane' && f.caixa)) {
+    const p = raias.find((q) => q.tipo === 'Participant' && contem(q.caixa, l.caixa));
+    if (!p) continue;
+    const faixa = { x: l.caixa.x, y: l.caixa.y, w: l.caixa.x - p.caixa.x, h: l.caixa.h };
+    for (const f of solidas) if (toca(faixa, f.contorno ?? f.caixa)) defeitos.push({ tipo: 'raia', onde: nome(f.id), porque: `em cima do nome da raia "${l.nome}"` });
+  }
   if (porRaia['(fora de qualquer raia)'] && raias.length) defeitos.push({ tipo: 'raia', onde: porRaia['(fora de qualquer raia)'].join(', '), porque: 'fora de todas as raias' });
 
   // Raia sem nome ou vazia: sobra de uma criacao, e o leitor nao sabe de quem ela e'.
@@ -310,6 +319,19 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
     const colados = seq[i].pontos.filter(([x, y]) => b.has(`${Math.round(x / 4)},${Math.round(y / 4)}`)).length;
     if (colados >= 6) defeitos.push({ tipo: 'seta', onde: `${nome(seq[i].de)} -> ${nome(seq[i].para)}`, porque: `corre por cima de "${nome(seq[j].de)} -> ${nome(seq[j].para)}"` });
   }
+  // Seta RENTE a uma caixa: corre pela borda dela e parece fazer parte do contorno. Na corrida 6
+  // de 04/12 as duas voltas para "Implementar" corriam pelo topo das caixas e chegavam no mesmo
+  // ponto, e a leitura era UMA linha de "Retomar" ate a decisao (o "caminho confuso" do dono).
+  for (const s of seq) for (const f of solidas.filter((x) => /Task|SubProcess|CallActivity/.test(x.tipo) && x.contorno)) {
+    const c = f.contorno;
+    const naBorda = s.pontos.filter(([x, y]) => ((Math.abs(y - c.y) <= 2 || Math.abs(y - c.y - c.h) <= 2) && x > c.x + 3 && x < c.x + c.w - 3)
+      || ((Math.abs(x - c.x) <= 2 || Math.abs(x - c.x - c.w) <= 2) && y > c.y + 3 && y < c.y + c.h - 3)).length;
+    if (naBorda >= 3) defeitos.push({ tipo: 'rente', onde: `${nome(s.de)} -> ${nome(s.para)}`, porque: `corre pela borda de "${nome(f.id)}"` });
+  }
+  // A mesma raia duas vezes no pool (corrida 6 de 04/12: "Claude" e "Claude", uma vazia).
+  const raiasPorNome = new Map();
+  for (const l of formas.filter((f) => f.tipo === 'Lane' && f.nome)) raiasPorNome.set(palavras(l.nome).join(' '), (raiasPorNome.get(palavras(l.nome).join(' ')) ?? 0) + 1);
+  for (const [n, q] of raiasPorNome) if (q > 1) defeitos.push({ tipo: 'raia', onde: `"${n}"`, porque: `${q} raias com o mesmo nome` });
   // Rotulo cortado pela borda de uma raia, ou com uma seta alheia passando por dentro dele.
   const so = formas.filter((f) => f.tipo === 'Lane' && f.caixa);
   for (const r of rotulos) {

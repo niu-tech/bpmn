@@ -91,6 +91,33 @@ t('o nome da propria decisao nao segura a resposta na ponta ja usada', () => {
   assert.ok(r && Math.abs(r[0].y - 442) < 4, `nao saiu pela ponta de baixo: ${JSON.stringify(r)}`);
 });
 
+t('a volta nao corre rente ao topo das caixas', () => {
+  // Corrida 6 de 04/12: "Todas concluidas? Nao -> Implementar" pela linha do topo das caixas
+  // (y = 90), chegando no meio do topo de lado; "Retomar -> Implementar" igual, do outro lado.
+  const implementar = cx(302, 90); const registrar = cx(612, 285); const gw = cx(927, 105, 50, 50);
+  const base = [{ x: 952, y: 105 }, { x: 952, y: 90 }, { x: 352, y: 90 }];
+  const ctx = { ...vazio, origem: gw, destino: implementar, obstaculos: [registrar], retas: [implementar, registrar] };
+  assert.ok(custo(base, ctx) >= 300, 'o caso de teste nao tem defeito');
+  const r = melhorRota(base, ctx);
+  assert.ok(r && custo(r, ctx) < 300, JSON.stringify(r));
+});
+
+t('cruzar uma seta perto ganha de dar a volta no diagrama inteiro', () => {
+  // Corridas 14 e 17 de 04/12: "Cadastrar" logo abaixo de "E uma mudanca nova?", com as pontas de
+  // baixo, esquerda e direita do losango tomadas; a seta dava 2.400 px de volta por x = 150.
+  const gw = cx(845, 95, 50, 50); const cadastrar = cx(840, 305); const receber = cx(260, 80);
+  const setas = [
+    [{ x: 600, y: 320 }, { x: 600, y: 120 }, { x: 845, y: 120 }], // Sim que chega pela esquerda
+    [{ x: 895, y: 120 }, { x: 1110, y: 120 }], // Sim que sai pela direita
+    [{ x: 870, y: 145 }, { x: 870, y: 230 }, { x: 1300, y: 230 }], // Nao que sai por baixo
+  ];
+  const base = [{ x: 890, y: 385 }, { x: 890, y: 410 }, { x: 150, y: 410 }, { x: 150, y: 80 }, { x: 870, y: 80 }, { x: 870, y: 95 }];
+  const ctx = { ...vazio, origem: cadastrar, destino: gw, obstaculos: [receber], retas: [receber, cadastrar], setas };
+  const r = melhorRota(base, ctx);
+  const tamanho = (w) => w.slice(1).reduce((s, p, i) => s + Math.abs(p.x - w[i].x) + Math.abs(p.y - w[i].y), 0);
+  assert.ok(r && tamanho(r) < 800, `${r && tamanho(r)} px: ${JSON.stringify(r)}`);
+});
+
 t('nunca sai do pool', () => {
   const origem = cx(20, 20); const destino = cx(300, 20); const meio = cx(160, 0, 60, 600);
   const ctx = { ...vazio, origem, destino, obstaculos: [meio] };

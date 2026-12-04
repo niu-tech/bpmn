@@ -14,8 +14,14 @@
 const FOLGA = 20;
 const DIRECAO = { r: [1, 0], l: [-1, 0], t: [0, -1], b: [0, 1] };
 
-/** Pesos: defeito domina; entre rotas limpas, menos dobras e menos caminho. */
-const PESO = { atravessa: 1000, rotulo: 300, sobrepoe: 300, mesmaPorta: 250, rotuloMovel: 100, foraDoPool: 5000, cruzaSeta: 40, dobra: 10, px: 0.01 };
+/**
+ * Pesos: defeito domina; entre rotas limpas, menos dobras e menos caminho.
+ * ⚠ `px` era 0,01: cruzar UMA seta (40) valia 4.000 px de volta, e "Cadastrar → É uma mudança
+ * nova?", com a decisão logo acima, dava a volta no diagrama inteiro (corridas 14 e 17 de 04/12,
+ * as "voltas longas" do dono). A 0,05, cruzar uma seta vale 800 px, e uma rota limpa de 2.500 px
+ * ainda fica abaixo do limiar de defeito (250).
+ */
+const PESO = { atravessa: 1000, rotulo: 300, sobrepoe: 300, mesmaPorta: 250, rotuloMovel: 100, rente: 300, foraDoPool: 5000, cruzaSeta: 40, dobra: 10, px: 0.05 };
 
 export const meioDoLado = (c, lado) => ({
   r: { x: c.x + c.width, y: c.y + c.height / 2 },
@@ -55,6 +61,17 @@ export function cruza(a, b, c) {
   return false;
 }
 
+/**
+ * O segmento a→b corre pela BORDA da caixa (até 2 px dela, mais de 10 px junto): a seta vira
+ * contorno. Corrida 6 de 04/12: as duas voltas para "Implementar" pelo topo das caixas.
+ */
+export function rente(a, b, c) {
+  const junto = (p, q, ini, fim) => Math.min(Math.max(p, q), fim) - Math.max(Math.min(p, q), ini) > 10;
+  if (a.y === b.y) return (Math.abs(a.y - c.y) <= 2 || Math.abs(a.y - c.y - c.height) <= 2) && junto(a.x, b.x, c.x, c.x + c.width);
+  if (a.x === b.x) return (Math.abs(a.x - c.x) <= 2 || Math.abs(a.x - c.x - c.width) <= 2) && junto(a.y, b.y, c.y, c.y + c.height);
+  return false;
+}
+
 /** Quantos px dois segmentos correm na mesma reta, um por cima do outro (0 se não correm). */
 export function quantoJunto(a, b, c, d) {
   const sobra = (p1, p2, q1, q2) => Math.min(Math.max(p1, p2), Math.max(q1, q2)) - Math.max(Math.min(p1, p2), Math.min(q1, q2));
@@ -77,7 +94,7 @@ function cruzam([a, b], [c, d]) {
 
 /**
  * O custo de uma rota no desenho. `ctx`: `obstaculos` (caixas de quem não é ponta), `rotulos`,
- * `rotulosMoveis` (o nome das pontas), `setas` (os pontos das outras setas), `pool` (caixa ou null), `origem` e `destino`.
+ * `rotulosMoveis` (o nome das pontas), `retas` (as caixas de lado reto, pontas incluídas), `setas` (os pontos das outras setas), `pool` (caixa ou null), `origem` e `destino`.
  */
 export function custo(pontos, ctx) {
   const ts = trechos(pontos);
@@ -88,6 +105,8 @@ export function custo(pontos, ctx) {
     if (ponta && ts.slice(1, -1).some(([a, b]) => cruza(a, b, encolher(ponta, 3)))) c += PESO.atravessa;
   }
   for (const r of ctx.rotulos) if (ts.some(([a, b]) => cruza(a, b, r))) c += PESO.rotulo;
+  // Só caixa de lado reto (tarefa): a borda do losango e do círculo não passa por ali.
+  for (const r of ctx.retas ?? []) if (ts.some(([a, b]) => rente(a, b, r))) c += PESO.rente;
   // O nome das PONTAS (a pergunta embaixo do losango) sai da frente depois (`NomeForaDaSeta`): passar
   // por ele custa menos que duas respostas no mesmo ponto. Era o que segurava "Mudança nova?" (04/12).
   for (const r of ctx.rotulosMoveis ?? []) if (ts.some(([a, b]) => cruza(a, b, r))) c += PESO.rotuloMovel;
@@ -140,6 +159,9 @@ export function candidatas(ctx) {
  * A rota a usar no lugar da do bpmn-js, ou `null` para ficar com ela. Só troca quando a do
  * bpmn-js tem defeito E a nova é melhor: a rota que já está limpa não muda de cara.
  */
+/** A rota tem defeito (o mesmo limiar em que `melhorRota` aceita procurar outra). */
+export const temDefeito = (pontos, ctx) => custo(pontos, ctx) >= PESO.mesmaPorta;
+
 export function melhorRota(base, ctx) {
   const atual = custo(base, ctx);
   if (atual < PESO.mesmaPorta) return null;

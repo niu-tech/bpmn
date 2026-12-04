@@ -146,6 +146,12 @@
       Família «saída» (04/12, a queixa do dono): as respostas de uma decisão saindo do MESMO ponto
       do losango. Acusou em TODAS as corridas guardadas (corridas 1 a 3, voz 2 e 4), inclusive as
       de 0 defeito: "Mudança nova?" com as duas pela direita, "Todas as tarefas…?" pelo topo
+      Família «rente» (04/12): seta correndo pela borda de uma tarefa. Acusou em todas as corridas
+      recentes (3, 6, 7, voz 2 e 4): as duas voltas para "Implementar" pela linha do topo das
+      caixas, chegando no mesmo ponto, liam como UMA linha de "Retomar" até a decisão. E «raia»
+      ganhou o nome repetido (corrida 6: "Claude" duas vezes, uma vazia) e a forma EM CIMA do nome
+      da raia (o início cortado por "Pessoa do time" em todas as corridas, 3 a 15, inclusive as de
+      0 defeito; a largura da faixa sai da distância da raia à borda do pool, vale em qualquer zoom)
 - [ ] 7.3 (começou: pergunta com "?", nome sem quem faz e no infinitivo) Calado, pelo tutor: eventos de início e fim com nome de estado ("Task recebida"); tipo de
       tarefa pela frase (sem ninguém pedir → serviço; no sistema → usuário; à mão → manual); caminho
       feliz na mesma altura dentro da raia; junção onde os caminhos se encontram.
@@ -157,6 +163,46 @@
       repetida e sai para o primeiro canto livre quando uma seta passa por ele. Corridas ao vivo:
       6 com 1 «saída» (o nome segurava "Mudança nova?"), 7 com 0. A corrida 7 teve 7 defeitos de
       ligação do modelo (Revisar ausente, Implementar repetido); a variação já existia (corrida 4: 11)
+      Rente (04/12): correr pela borda de uma caixa de lado reto custa como defeito, e a rota do
+      bpmn-js que usa a linha do topo das caixas é trocada. Efeito colateral achado pela bateria:
+      quem entra no meio de uma seta ia para o ponto do meio da LISTA de dobras, que numa rota em
+      L ou Z cai colado no destino; agora entra entre as duas bordas, na linha de quem vem antes.
+      Variação do modelo, pelas sessões das corridas 6 e 7, com a ferramenta segurando o que dá:
+      raia pedida duas vezes não cria outra; caminho com o passo de antes E `para` nele volta, sem
+      repetir, e vale sem `depoisDe`; raia escrita na pergunta ("(Tech lead) Revisão aceita?") vira
+      a raia da decisão e o resultado lembra do trabalho de antes; o caminho que "cadastra e segue"
+      é DITO quando o caminho aberto liga no passo seguinte (`aindaSoltos`, com a ligação pronta).
+      Juntar sozinho não: na corrida por voz 1 o passo novo era o conteúdo do caminho aberto
+      Corridas 8 e 9 (4 e 15 defeitos) mostraram mais quatro: a raia que cresce ESTICA as setas
+      (o `spaceTool` move os pontos) e uma rota limpa ficava rente: agora a seta com defeito é
+      refeita depois do crescimento; "nos dois casos" com `depoisDe` = a decisão abria um caminho
+      sem resposta: sem caminho aberto, entra na junção; a volta que pula o processo inteiro
+      ("ajusta e volta para a revisão" ligado no primeiro passo, corridas 7 e 9) é dita para
+      conferir (`voltaLonga`, mais de 3 passos); a saída nova de uma decisão sem resposta é dita
+      com o id da seta (`semResposta`).
+      Corridas 10 a 12 (1, 9 e 2): a seta que fica velha não é só a do `spaceTool`; agora o fim de
+      todo comando que mexe no desenho refaz a seta com defeito (`ArrumaSetas`, no mesmo Ctrl+Z), e
+      o passo sem âncora com caminho aberto nasce DEPOIS da decisão dele (na 11, "É uma mudança
+      nova?" nasceu no começo da raia e o "Sim" voltava para trás). Corridas 13 a 15 (0, 8 e 1):
+      a 14 fechou a fila com um fim cedo e "Revisar" depois de "Lançar" virou depois do FIM (seta
+      saindo de evento de fim, dois `desfazer`, o modelo parado): agora o passo entra ANTES do fim;
+      na 15 a decisão pendurada no caminho aberto, sem raia dita, desceu para a raia do tech lead:
+      agora fica na raia de quem decidiu. O nome da raia ficou livre: ao criar a raia, a borda
+      esquerda do pool recua (o pool nascia com 20 px de folga e a faixa do nome tem 30).
+      Corridas 16 e 17 (5 e 1): a vaga que cabe INTEIRA dentro de uma tarefa contava como fundo
+      (a regra era para a raia, que não tem filhos), e "É uma mudança nova?" nasceu em cima de
+      "Cadastrar": o fundo agora é pelo tipo. E a VOLTA LONGA tinha causa no peso: com `px` a 0,01,
+      cruzar uma seta (40) valia 4.000 px de caminho, e "Cadastrar → É uma mudança nova?", com a
+      decisão logo acima e três pontas tomadas, dava 2.400 px de volta pelo diagrama (14 e 17).
+      A 0,05, cruzar uma seta vale 800 px e a volta fica curta. Corridas 18 e 19 (6 e 0): na 18 o
+      modelo pediu `ramificar(Não, para: …)` numa decisão que já tinha "Não" (dois "Não" em "Foi
+      aceita?" e em "Todas as tarefas…?", e as voltas a mais ficaram rentes): agora a resposta
+      repetida é recusada, dizendo para onde ela já leva e que a volta sai do passo; "Retomar",
+      sem raia dita, desceu para a raia do tech lead: sem raia, a vaga fica na raia da âncora
+      (vale para todo passo e caminho, e cobre o caso da 15); e a raia que cresceu deixou uma
+      seta com a ponta 20 px fora do losango: o fim de cada comando refaz também a ponta solta.
+      Fica de variação: um gateway "Avaliar se é uma mudança nova" pedido no `depois`, antes da
+      decisão de verdade (junção com nome de decisão)
 - [ ] 7.4 Sugerido ao aluno, no máximo uma vez por turno e no fim dele, em linguagem do processo e
       com o padrão de deixar como está: ordem das raias pelas passagens, prazo da espera, a base
       como depósito de dados, subprocesso quando passar de 10 passos. A política entra numa frase

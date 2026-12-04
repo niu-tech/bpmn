@@ -390,7 +390,9 @@ export const FERRAMENTAS = Object.freeze([
         + 'Caminho que não tem passo próprio NÃO ganha tarefa inventada: "se sim, segue direto" é '
         + 'caminho com passos vazio — com os passos seguintes em depois, se o aluno já os disse; se '
         + 'ainda não disse, o caminho fica ABERTO e liga sozinho no próximo passo que você criar '
-        + '(a decisão seguinte, por exemplo). "Se não, volta para X" é '
+        + '(a decisão seguinte, por exemplo). Caminho com passos que também segue ("cadastra e '
+        + 'segue") termina solto: ligue o fim dele com conectar no passo seguinte (o resultado avisa em '
+        + 'aindaSoltos). "Se não, volta para X" é '
         + 'caminho com para: "X" (o nome serve). O que o aluno diz ANTES de voltar continua sendo '
         + 'passo: "se não, ajusta e volta para X" é passos [Ajustar] com para: "X".',
       parameters: {
@@ -401,7 +403,10 @@ export const FERRAMENTAS = Object.freeze([
             // 5.1: nas corridas de 04/12 o modelo inventou "Avaliar se é mudança nova" antes da pergunta.
             // A tarefa antes do gateway é boa prática quando o aluno a DESCREVE (Silver): só não inventar.
             description: 'O rótulo do gateway, do jeito que o aluno pergunta ("Componentes suficientes?"). '
-              + 'A pergunta É o gateway: só ponha uma tarefa antes dele ("Conferir…") se o aluno descreveu esse trabalho.',
+              + 'A pergunta É o gateway: só ponha uma tarefa antes dele ("Conferir…") se o aluno descreveu esse trabalho. '
+              // Corrida 7 de 04/12: "(Tech lead) Revisão aceita?" sem o passo "Revisar a entrega".
+              + 'Quem decide não entra na pergunta (vai em raia), e o trabalho dele antes de decidir é passo: '
+              + '"o tech lead revisa a entrega. Foi aceita?" é o passo "Revisar a entrega" na raia dele e, depois, a pergunta.',
           },
           raia: RAIA_DO_PASSO,
           depoisDe: {

@@ -113,7 +113,6 @@ export function criarAcessoBpmn(modelador) {
    * diagrama cheio é layout automático (tarefa 5.1) — isto aqui só evita o empilhamento.
    */
   const ocupada = (caixa) => {
-    const dentro = (p, q) => p.x <= q.x && p.y <= q.y && p.x + p.w >= q.x + q.w && p.y + p.h >= q.y + q.h;
     let desenhados = [];
     try { desenhados = registry.getAll() ?? []; } catch { return false; }
     return desenhados.some((el) => {
@@ -132,10 +131,12 @@ export function criarAcessoBpmn(modelador) {
       if (Array.isArray(el.children) && el.children.length) return false;
       if (!Number.isFinite(el.x) || !Number.isFinite(el.width)) return false;
       const b = { x: el.x, y: el.y, w: el.width, h: el.height };
-      // Caixa IDÊNTICA não é fundo, é a vaga tomada: `dentro` vale nos dois sentidos quando as
-      // duas são iguais, e a tarefa nova nascia exatamente em cima da irmã (2026-12-03).
-      const igual = b.x === caixa.x && b.y === caixa.y && b.w === caixa.w && b.h === caixa.h;
-      if (!igual && (dentro(b, caixa) || dentro(caixa, b))) return false;
+      /**
+       * Raia vazia não tem filhos (os nós são filhos do pool), então o fundo é pelo TIPO. Era por
+       * "uma caixa dentro da outra", e um losango de 50 px inteiro dentro de uma tarefa contava
+       * como fundo: "É uma mudança nova?" nasceu em cima de "Cadastrar" (corrida 16 de 04/12).
+       */
+      if (/Lane|Participant|Group/.test(String(el.type))) return false;
       return caixa.x + caixa.w > b.x && b.x + b.w > caixa.x
         && caixa.y + caixa.h > b.y && b.y + b.h > caixa.y;
     });
@@ -155,11 +156,23 @@ export function criarAcessoBpmn(modelador) {
     return { x: p.x, y: Math.round(raia.y + raia.height / 2) };
   };
 
+  /** A raia onde a forma está: a folha que contém o centro dela. */
+  const raiaDe = (el) => {
+    if (!el || !Number.isFinite(el.x) || !Number.isFinite(el.width)) return null;
+    const cx = el.x + el.width / 2; const cy = el.y + el.height / 2;
+    return (registry?.getAll?.() ?? []).find((e) => e.type === 'bpmn:Lane'
+      && !(e.children ?? []).some((f) => f.type === 'bpmn:Lane')
+      && cx >= e.x && cx <= e.x + e.width && cy >= e.y && cy <= e.y + e.height) ?? null;
+  };
+
   const vagaDepoisDe = (ancora, forma, raia = null) => {
     let base = null;
     try { base = eventBus.fire('autoPlace', { source: ancora, shape: forma }) ?? null; } catch { base = null; }
     if (!base || !Number.isFinite(base.x) || !Number.isFinite(base.y)) return null;
-    base = noCentroDa(raia, base);
+    // Sem raia dita, a da âncora. O `autoPlace` põe o 2º caminho de uma decisão ABAIXO do 1º, e
+    // numa raia baixa ele caía na raia de baixo, virando trabalho de outra pessoa ("Retomar" na
+    // raia do tech lead, corrida 18 de 04/12; "É uma mudança nova?" também, na 15).
+    base = noCentroDa(raia ?? raiaDe(ancora), base);
 
     const caixaEm = (p) => ({ x: p.x - forma.width / 2, y: p.y - forma.height / 2, w: forma.width, h: forma.height });
     let vaga = base;
@@ -417,6 +430,18 @@ export function criarAcessoBpmn(modelador) {
     const a = p[p.length / 2 - 1];
     const b = p[p.length / 2];
     return { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
+  };
+
+  /**
+   * ONDE ENTRA quem vai no meio de A→B: entre a borda de A e a de B, na linha de A. O ponto do
+   * meio da LISTA de dobras dependia do traçado: numa rota em L ou Z ele caía colado em B (o fim
+   * "Material recebido" a 2 px de "Comer a pizza", bateria de 04/12) ou na divisa de duas raias.
+   * Seta que volta (B à esquerda de A) fica com o meio do traçado.
+   */
+  const meioEntre = (fluxo) => {
+    const de = fluxo?.source; const para = fluxo?.target;
+    if (!de || !para || ![de.x, de.y, de.width, de.height, para.x].every(Number.isFinite) || para.x < de.x + de.width) return meioDoFluxo(fluxo);
+    return { x: Math.round((de.x + de.width + para.x) / 2), y: Math.round(de.y + de.height / 2) };
   };
 
   /**
@@ -1077,7 +1102,7 @@ export function criarAcessoBpmn(modelador) {
       }
       // Fora da linha do fluxo o `DropOnFlowBehavior` religa pelo meio da forma, e o
       // `endireitarVizinhanca` refaz o traçado: a raia dita vale também no meio de um caminho.
-      const ponto = noCentroDa(raia, meioDoFluxo(fluxo));
+      const ponto = noCentroDa(raia, meioEntre(fluxo));
       if (!ponto || !aceita(forma, fluxo, ponto)) throw new Error('sem_lugar_para_criar');
       // O endireitamento entra DENTRO do `shape.create` (ver `juntoDoComando`): antes, as 4 ou 5
       // chamadas de roteamento viravam 4 ou 5 `Ctrl+Z` que o aluno gastava antes de a forma sair.

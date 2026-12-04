@@ -8,8 +8,10 @@
 import inherits from 'inherits-browser';
 import BpmnLayouter from 'bpmn-js/lib/features/modeling/BpmnLayouter';
 import CommandInterceptor from 'diagram-js/lib/command/CommandInterceptor';
-import { cruza, melhorRota } from './rotas.js';
+import { isHorizontal } from 'bpmn-js/lib/util/DiUtil';
+import { cruza, melhorRota, temDefeito } from './rotas.js';
 
+const RETA = /Task|SubProcess|CallActivity/;
 const FLUXO = /Task|Event|Gateway|SubProcess|CallActivity|DataObjectReference|DataStoreReference/;
 const caixa = (e) => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 
@@ -31,6 +33,7 @@ function contexto(registro, conexao, origem, destino) {
     rotulos: tudo.filter((e) => visivel(e) && e.labelTarget !== conexao && e.labelTarget !== origem
       && e.labelTarget !== destino).map(caixa),
     rotulosMoveis: [origem.label, destino.label].filter(visivel).map(caixa),
+    retas: tudo.filter((e) => !e.waypoints && !e.labelTarget && RETA.test(e.type)).map(caixa),
     setas: tudo.filter((e) => e.waypoints && e !== conexao && e.id !== conexao.id
       && e.type === 'bpmn:SequenceFlow').map((e) => e.waypoints),
   };
@@ -75,6 +78,41 @@ export function RefazQuemAtravessa(eventBus, modeling, elementRegistry) {
     }
   });
 }
+/**
+ * NENHUMA SETA COM DEFEITO FICA DEPOIS DE UM COMANDO. A rota é conferida quando nasce, mas fica
+ * velha quando o desenho muda em volta: a raia que cresce ESTICA os pontos (`spaceTool`), a forma
+ * que chega encosta, o vizinho que anda. Nas corridas 8 e 11 de 04/12 sobraram setas do bpmn-js
+ * rentes a caixas que, com a geometria final, tinham rota limpa (custo 27 a 75 contra 321 a 951).
+ * Em vez de caçar cada caminho, o fim de cada comando que mexe no desenho refaz o que tem defeito,
+ * DENTRO do mesmo comando (um Ctrl+Z). Rota limpa não muda de cara.
+ * ponytail: confere todas as setas a cada comando; num diagrama de aula são milissegundos.
+ */
+export function ArrumaSetas(eventBus, modeling, elementRegistry) {
+  CommandInterceptor.call(this, eventBus);
+  let arrumando = false;
+  this.postExecuted(['shape.create', 'elements.create', 'connection.create', 'elements.move', 'shape.move',
+    'lane.resize', 'lane.add', 'shape.resize', 'spaceTool', 'connection.reconnect', 'shape.replace', 'elements.delete'], 100, () => {
+    if (arrumando) return;
+    arrumando = true;
+    // A PONTA SOLTA também: a raia de cima cresceu, as formas desceram 20 px e a seta ficou saindo
+    // do ar acima de "Projeto já está na base?" (corrida 18 de 04/12). O custo não vê a ponta.
+    const encosta = (p, e) => p && p.x >= e.x - 3 && p.x <= e.x + e.width + 3 && p.y >= e.y - 3 && p.y <= e.y + e.height + 3;
+    try {
+      for (const c of elementRegistry.filter((e) => e.type === 'bpmn:SequenceFlow' && e.waypoints)) {
+        if (!c.source || !c.target || c.source === c.target) continue;
+        try {
+          if (!encosta(c.waypoints[0], c.source) || !encosta(c.waypoints.at(-1), c.target)
+            || temDefeito(c.waypoints, contexto(elementRegistry, c, c.source, c.target))) modeling.layoutConnection(c);
+        } catch { /* arrumar é melhoria: nunca derruba o comando */ }
+      }
+    } finally {
+      arrumando = false;
+    }
+  });
+}
+inherits(ArrumaSetas, CommandInterceptor);
+ArrumaSetas.$inject = ['eventBus', 'modeling', 'elementRegistry'];
+
 inherits(RefazQuemAtravessa, CommandInterceptor);
 RefazQuemAtravessa.$inject = ['eventBus', 'modeling', 'elementRegistry'];
 
@@ -179,10 +217,35 @@ export function SetaAcompanhaRaia(eventBus) {
 inherits(SetaAcompanhaRaia, CommandInterceptor);
 SetaAcompanhaRaia.$inject = ['eventBus'];
 
+/**
+ * O NOME DA RAIA FICA LIVRE. O pool nasce com 20 px de folga em volta do conteúdo, e o `addLane` põe
+ * a faixa do nome (30 px) por cima do que estava na borda: "Pessoa do time" cortava o círculo de
+ * início em todas as corridas de 04/12. A borda esquerda do pool recua (e as raias com ela), sem
+ * mexer em forma nem seta. Vale para a raia do tutor e para a do botão do bpmn-js.
+ * ponytail: só raia deitada, a que o tutor cria; de pé, a faixa é em cima.
+ */
+export function NomeDaRaiaLivre(eventBus, modeling) {
+  CommandInterceptor.call(this, eventBus);
+  this.postExecuted('lane.add', 100, ({ context }) => {
+    const raia = context.newLane;
+    let pool = raia?.parent;
+    while (pool && pool.type !== 'bpmn:Participant') pool = pool.parent;
+    if (!pool || !isHorizontal(raia)) return;
+    const formas = (pool.children ?? []).filter((e) => (e.labelTarget ? e.labelTarget.businessObject?.name : !e.waypoints && e.type !== 'bpmn:Lane'));
+    if (!formas.length) return;
+    const recuo = raia.x + 30 + 20 - Math.min(...formas.map((e) => e.x));
+    if (recuo > 0) modeling.resizeLane(pool, { x: pool.x - recuo, y: pool.y, width: pool.width + recuo, height: pool.height });
+  });
+}
+inherits(NomeDaRaiaLivre, CommandInterceptor);
+NomeDaRaiaLivre.$inject = ['eventBus', 'modeling'];
+
 export default {
-  __init__: ['refazQuemAtravessa', 'respostaNaSaida', 'setaAcompanhaRaia'],
+  __init__: ['refazQuemAtravessa', 'arrumaSetas', 'respostaNaSaida', 'setaAcompanhaRaia', 'nomeDaRaiaLivre'],
   layouter: ['type', RotaQueDesvia],
   refazQuemAtravessa: ['type', RefazQuemAtravessa],
+  arrumaSetas: ['type', ArrumaSetas],
   respostaNaSaida: ['type', RespostaNaSaida],
   setaAcompanhaRaia: ['type', SetaAcompanhaRaia],
+  nomeDaRaiaLivre: ['type', NomeDaRaiaLivre],
 };
