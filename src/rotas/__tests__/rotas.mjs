@@ -64,6 +64,33 @@ t('saidas do gateway com topo e esquerda ocupados: dividir o toco da saida, nao 
   assert.ok(!r.slice(1).some((b2, i) => cruza(r[i], b2, nomeDoGw)), `cruza o nome do gateway: ${JSON.stringify(r)}`);
 });
 
+t('as respostas de uma decisao saem por pontas diferentes do losango', () => {
+  // Corrida 3 de 04/12, "Todas as tarefas foram concluidas?": o "Sim" ja sobe pelo topo ate
+  // Validar; a volta "Nao" para Implementar pedia o mesmo topo e os dois rotulos se amontoavam.
+  const gw = cx(700, 387, 65, 65); const validar = cx(1000, 185); const implementar = cx(400, 189);
+  const registrar = cx(500, 380); const topo = { x: 733, y: 387 };
+  const sim = [topo, { x: 733, y: 225 }, { x: 1000, y: 225 }];
+  const chegada = [{ x: 600, y: 420 }, { x: 700, y: 420 }];
+  const base = [topo, { x: 733, y: 375 }, { x: 450, y: 375 }, { x: 450, y: 269 }];
+  const ctx = { ...vazio, origem: gw, destino: implementar, obstaculos: [validar, registrar], setas: [sim, chegada] };
+  const r = melhorRota(base, ctx);
+  assert.ok(r, 'ficou saindo do mesmo ponto que o Sim');
+  assert.ok(![topo, chegada[1]].some((p) => Math.abs(p.x - r[0].x) < 4 && Math.abs(p.y - r[0].y) < 4), JSON.stringify(r));
+});
+
+t('o nome da propria decisao nao segura a resposta na ponta ja usada', () => {
+  // Corrida 6 de 04/12, "Mudanca nova?": entra pela esquerda e por cima, o "Sim" ja sai pela
+  // direita e a ponta de baixo tem a pergunta. O nome sai da frente depois; a resposta, nao.
+  const gw = cx(700, 377, 65, 65); const retomar = cx(1100, 185); const abrir = cx(950, 185);
+  const direita = { x: 765, y: 410 }; const nome = cx(700, 447, 66, 14);
+  const sim = [direita, { x: 1000, y: 410 }, { x: 1000, y: 265 }];
+  const entradas = [[{ x: 500, y: 410 }, { x: 700, y: 410 }], [{ x: 200, y: 365 }, { x: 733, y: 365 }, { x: 733, y: 377 }]];
+  const base = [direita, { x: 790, y: 410 }, { x: 790, y: 470 }, { x: 1150, y: 470 }, { x: 1150, y: 265 }];
+  const ctx = { ...vazio, origem: gw, destino: retomar, obstaculos: [abrir], rotulosMoveis: [nome], setas: [sim, ...entradas] };
+  const r = melhorRota(base, ctx);
+  assert.ok(r && Math.abs(r[0].y - 442) < 4, `nao saiu pela ponta de baixo: ${JSON.stringify(r)}`);
+});
+
 t('nunca sai do pool', () => {
   const origem = cx(20, 20); const destino = cx(300, 20); const meio = cx(160, 0, 60, 600);
   const ctx = { ...vazio, origem, destino, obstaculos: [meio] };

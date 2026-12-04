@@ -258,6 +258,15 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
     if (!r.nome) defeitos.push({ tipo: 'raia', onde: '(raia sem nome)', porque: 'existe uma raia sem nome no pool' });
     else if (!porRaia[r.nome]) defeitos.push({ tipo: 'raia', onde: r.nome, porque: 'ficou vazia' });
   }
+  // As respostas de uma decisao saindo do MESMO ponto do losango: os rotulos se amontoam e nao se
+  // sabe qual "Sim" e' de qual seta ("os sim e nao" confusos, dono, 04/12, na corrida 3 de 0 defeitos).
+  for (const g of nos.filter((f) => /Gateway/.test(f.tipo))) {
+    const sai = seq.filter((s) => s.de === g.id && s.pontos?.length);
+    for (let i = 0; i < sai.length; i++) for (let j = i + 1; j < sai.length; j++) {
+      const [a] = sai[i].pontos; const [b] = sai[j].pontos;
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 4) defeitos.push({ tipo: 'saida', onde: nome(g.id), porque: `"${sai[i].nome ?? nome(sai[i].para)}" e "${sai[j].nome ?? nome(sai[j].para)}" saem do mesmo ponto do losango` });
+    }
+  }
   // "Segue direto" e "volta para X" sao SETA, nao trabalho: tarefa com esse nome e' enchimento.
   for (const f of nos.filter((x) => /Task/.test(x.tipo) && /^(seguir|segue|prosseguir|continuar|voltar|retornar|ir para)\b/i.test(x.nome ?? ''))) {
     defeitos.push({ tipo: 'enchimento', onde: nome(f.id), porque: 'e\' um passo de fluxo desenhado como tarefa' });

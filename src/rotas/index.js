@@ -18,6 +18,8 @@ function poolDe(el) {
   return null;
 }
 
+const visivel = (e) => e?.labelTarget && !e.hidden && e.width > 0 && String(e.businessObject?.name ?? '').trim();
+
 function contexto(registro, conexao, origem, destino) {
   const tudo = registro.getAll();
   return {
@@ -26,8 +28,9 @@ function contexto(registro, conexao, origem, destino) {
     pool: poolDe(origem),
     obstaculos: tudo.filter((e) => !e.waypoints && !e.labelTarget && FLUXO.test(e.type)
       && e !== origem && e !== destino).map(caixa),
-    rotulos: tudo.filter((e) => e.labelTarget && e.labelTarget !== conexao && !e.hidden
-      && e.width > 0 && String(e.businessObject?.name ?? '').trim()).map(caixa),
+    rotulos: tudo.filter((e) => visivel(e) && e.labelTarget !== conexao && e.labelTarget !== origem
+      && e.labelTarget !== destino).map(caixa),
+    rotulosMoveis: [origem.label, destino.label].filter(visivel).map(caixa),
     setas: tudo.filter((e) => e.waypoints && e !== conexao && e.id !== conexao.id
       && e.type === 'bpmn:SequenceFlow').map((e) => e.waypoints),
   };
@@ -86,10 +89,10 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
   // deixavam o "Sim" encostado nele (juiz de 04/12).
   const FOLGA = 10;
   const toca = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  const livre = (caixa, r, seta) => {
+  const livre = (caixa, r, dono = null) => {
     const perto = { x: caixa.x - 2, y: caixa.y - 2, width: caixa.width + 4, height: caixa.height + 4 };
     return !elementRegistry.getAll().some((e) => {
-      if (e === r || e.hidden) return false;
+      if (e === r || e === dono || e.hidden) return false;
       // A PRÓPRIA seta conta também: na corrida de 04/12 o "Não" ficou na curva dela, que subia
       // por dentro dele. O trecho ao lado do qual o rótulo está fica a FOLGA dele, e não cruza.
       if (e.waypoints) return e.waypoints.slice(1).some((p, i) => cruza(e.waypoints[i], p, perto));
@@ -97,6 +100,26 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
       if (!FLUXO.test(e.type)) return false;
       return toca(perto, { x: e.x - 8, y: e.y - 8, width: e.width + 16, height: e.height + 16 });
     });
+  };
+  /**
+   * O NOME DA DECISÃO fora das setas dela. O bpmn-js põe a pergunta embaixo do losango, e a
+   * resposta que sai pela ponta de baixo passava por cima dela; a rota agora pode usar essa ponta
+   * (`rotulosMoveis`), e o nome vai para o primeiro canto livre. Nome que ninguém cruza não muda.
+   */
+  const afastarNome = (g) => {
+    const r = g?.label;
+    if (!r || !/Gateway$/.test(g.type) || !visivel(r)) return;
+    const meu = { x: r.x, y: r.y, width: r.width, height: r.height };
+    const setas = [...(g.incoming ?? []), ...(g.outgoing ?? [])].filter((c) => c.waypoints);
+    if (!setas.some((c) => c.waypoints.slice(1).some((p, i) => cruza(c.waypoints[i], p, meu)))) return;
+    const cx = g.x + g.width / 2; const m = 6;
+    const lugares = [
+      { x: cx - r.width / 2, y: g.y + g.height + m }, { x: cx - r.width / 2, y: g.y - m - r.height },
+      { x: g.x - r.width, y: g.y - m - r.height }, { x: g.x + g.width, y: g.y - m - r.height },
+      { x: g.x - r.width, y: g.y + g.height + m }, { x: g.x + g.width, y: g.y + g.height + m },
+    ].map((p) => ({ ...p, width: r.width, height: r.height }));
+    const alvo = lugares.find((c) => livre(c, r, g));
+    if (alvo) modeling.moveShape(r, { x: Math.round(alvo.x - r.x), y: Math.round(alvo.y - r.y) });
   };
   const posicionar = (seta) => {
     const r = seta?.label;
@@ -118,13 +141,17 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
     const lugares = [...trecho(w[0], w[1]), ...(w.length > 2 ? trecho(w[1], w[2]) : [])];
     if (!lugares.length) lugares.push(...lugaresNo(w[0], w[1], FOLGA));
     const caixas = lugares.map((p) => ({ ...p, width: r.width, height: r.height }));
-    const alvo = caixas.find((c) => livre(c, r, seta)) ?? caixas[0];
+    const alvo = caixas.find((c) => livre(c, r)) ?? caixas[0];
     const dx = Math.round(alvo.x - r.x); const dy = Math.round(alvo.y - r.y);
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) modeling.moveShape(r, { x: dx, y: dy });
   };
   // Prioridade baixa: depois do LabelBehavior do bpmn-js, que cria e arrasta o rótulo.
   this.postExecuted('element.updateLabel', 500, ({ context }) => posicionar(context?.element));
-  this.postExecuted(['connection.layout', 'connection.updateWaypoints'], 500, ({ context }) => posicionar(context?.connection));
+  this.postExecuted(['connection.create', 'connection.layout', 'connection.updateWaypoints'], 500, ({ context }) => {
+    posicionar(context?.connection);
+    afastarNome(context?.connection?.source);
+    afastarNome(context?.connection?.target);
+  });
 }
 inherits(RespostaNaSaida, CommandInterceptor);
 RespostaNaSaida.$inject = ['eventBus', 'modeling', 'elementRegistry'];

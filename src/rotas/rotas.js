@@ -15,7 +15,7 @@ const FOLGA = 20;
 const DIRECAO = { r: [1, 0], l: [-1, 0], t: [0, -1], b: [0, 1] };
 
 /** Pesos: defeito domina; entre rotas limpas, menos dobras e menos caminho. */
-const PESO = { atravessa: 1000, rotulo: 300, sobrepoe: 300, foraDoPool: 5000, dobra: 10, px: 0.01 };
+const PESO = { atravessa: 1000, rotulo: 300, sobrepoe: 300, mesmaPorta: 250, rotuloMovel: 100, foraDoPool: 5000, cruzaSeta: 40, dobra: 10, px: 0.01 };
 
 export const meioDoLado = (c, lado) => ({
   r: { x: c.x + c.width, y: c.y + c.height / 2 },
@@ -64,10 +64,20 @@ export function quantoJunto(a, b, c, d) {
 }
 
 const trechos = (pts) => pts.slice(1).map((p, i) => [pts[i], p]);
+const perto = (p, q) => p && q && Math.abs(p.x - q.x) < 4 && Math.abs(p.y - q.y) < 4;
+
+/** Um trecho de pé e outro deitado se cruzam no meio dos dois (ponta com ponta não conta). */
+function cruzam([a, b], [c, d]) {
+  const [v, h] = a.x === b.x && c.y === d.y ? [[a, b], [c, d]] : c.x === d.x && a.y === b.y ? [[c, d], [a, b]] : [];
+  if (!v) return false;
+  const x = v[0].x; const y = h[0].y;
+  return x > Math.min(h[0].x, h[1].x) + 1 && x < Math.max(h[0].x, h[1].x) - 1
+    && y > Math.min(v[0].y, v[1].y) + 1 && y < Math.max(v[0].y, v[1].y) - 1;
+}
 
 /**
  * O custo de uma rota no desenho. `ctx`: `obstaculos` (caixas de quem não é ponta), `rotulos`,
- * `setas` (os pontos das outras setas), `pool` (caixa ou null), `origem` e `destino`.
+ * `rotulosMoveis` (o nome das pontas), `setas` (os pontos das outras setas), `pool` (caixa ou null), `origem` e `destino`.
  */
 export function custo(pontos, ctx) {
   const ts = trechos(pontos);
@@ -78,6 +88,9 @@ export function custo(pontos, ctx) {
     if (ponta && ts.slice(1, -1).some(([a, b]) => cruza(a, b, encolher(ponta, 3)))) c += PESO.atravessa;
   }
   for (const r of ctx.rotulos) if (ts.some(([a, b]) => cruza(a, b, r))) c += PESO.rotulo;
+  // O nome das PONTAS (a pergunta embaixo do losango) sai da frente depois (`NomeForaDaSeta`): passar
+  // por ele custa menos que duas respostas no mesmo ponto. Era o que segurava "Mudança nova?" (04/12).
+  for (const r of ctx.rotulosMoveis ?? []) if (ts.some(([a, b]) => cruza(a, b, r))) c += PESO.rotuloMovel;
   /**
    * Correr junto custa pelo COMPRIMENTO: 255 px lado a lado é pior que passar pelo nome do gateway
    * (corridas 2 e 3 de 04/12, todas as saídas empatavam em 300 e ganhava a mais curta). E duas
@@ -85,6 +98,13 @@ export function custo(pontos, ctx) {
    */
   for (const s of ctx.setas) {
     const outros = trechos(s);
+    /**
+     * Duas setas no MESMO ponto da forma: as respostas "Sim" e "Não" saindo juntas do vértice do
+     * losango, com os rótulos amontoados ("os sim e não confusos", dono, 04/12; o juiz achou em
+     * todas as corridas). Saída em cima de uma chegada confunde do mesmo jeito.
+     */
+    if (perto(s[0], pontos[0]) || perto(s.at(-1), pontos[0])) c += PESO.mesmaPorta;
+    for (const t of ts) for (const o of outros) if (cruzam(t, o)) c += PESO.cruzaSeta;
     const junto = ts.reduce((t, [a, b]) => t + outros.reduce((u, [p, q]) => u + quantoJunto(a, b, p, q), 0), 0);
     const mesmaSaida = s[0] && pontos[0] && s[0].x === pontos[0].x && s[0].y === pontos[0].y;
     if (junto > (mesmaSaida ? FOLGA + 2 : 12)) c += PESO.sobrepoe + junto;
@@ -122,7 +142,7 @@ export function candidatas(ctx) {
  */
 export function melhorRota(base, ctx) {
   const atual = custo(base, ctx);
-  if (atual < PESO.sobrepoe) return null;
+  if (atual < PESO.mesmaPorta) return null;
   let melhor = null;
   let menor = atual;
   for (const r of candidatas(ctx)) {

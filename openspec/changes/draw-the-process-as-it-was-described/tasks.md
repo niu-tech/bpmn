@@ -103,13 +103,16 @@
       seta com a tabela de 13 passos (as 23 setas batem). Diferenças de forma anotadas lá: raia
       "Tech lead" em vez de "Quem aceita", o passo 13 em duas tarefas, início sem nome. A minuta
       segue válida no modo estrito (CLI 1.3.1). A confirmação do tech lead é a tarefa 1.10 dela.
-- [x] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
+- [ ] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
       cheia, com cada passo explicado. Sem kit, Central nem cofre no material
       Feito (04/12): `openspec/apresentacoes/processo-do-time.html` (gerado por
       `tools/apresentacao-processo-do-time.mjs`), publicado como página privada para o dono
       compartilhar. Percorre as 17 paradas (13 passos e 4 decisões) com setas do teclado, acende a
       parada no desenho e explica cada uma; tela cheia e "ver inteiro". Conferido a 1400 px e no
       celular, claro e escuro.
+      REPROVADA pelo dono (04/12): "Sim" e "Não" confusos, o caminho lógico difícil de seguir e a
+      interface fraca. Fica para o FIM, depois do bloco 7 e do site corrigido, junto com a
+      apresentação da base ao tech lead (frente "Documentação viva INFIS").
 
 ## 6. A skill de representar processo, no kit (pedido do dono, 04/12)
 
@@ -120,6 +123,11 @@
 - [ ] 6.3 Primeiro uso: o fluxo da skill de chamadas que o dono construiu
 
 ## 7. Legibilidade e escolha dos elementos: o tutor completa quem não conhece BPMN (pedido do dono, 04/12)
+
+> "tá meio confuso, por exemplo, os sim e não e tal. O caminho lógico que tá seguindo e a interface
+> também não tá muito boa" · dono, 04/12, sobre o processo do time desenhado (corrida 3, 0 defeitos)
+> → a leitura vem primeiro: 7.2 mede e 7.3 conserta as setas que voltam, cruzam e correm longe, e
+> os rótulos "Sim"/"Não" longe da saída.
 
 > "a pessoa não vai conhecer o que é BPMN, então ela não sabe a melhor forma de representar isso,
 > ou quais elementos que ela vai usar" · "indicar para o usuário já na montagem como ele poderia
@@ -134,10 +142,21 @@
       "?"), grau e tamanho. O roteiro declara `inicioNomeado` e os tipos de tarefa esperados.
       (começou, 04/12: família «ordem», com `alcanca` e `naoAlcanca` no roteiro — o caminho "Sim"
       passando por "Retomar" saía sem nenhum defeito que falasse dele). Falta: «dito e não
-      desenhado» — a fala do tutor nomeia um passo que não existe no desenho (corrida por voz 3)
+      desenhado» — a fala do tutor nomeia um passo que não existe no desenho (corrida por voz 3).
+      Família «saída» (04/12, a queixa do dono): as respostas de uma decisão saindo do MESMO ponto
+      do losango. Acusou em TODAS as corridas guardadas (corridas 1 a 3, voz 2 e 4), inclusive as
+      de 0 defeito: "Mudança nova?" com as duas pela direita, "Todas as tarefas…?" pelo topo
 - [ ] 7.3 (começou: pergunta com "?", nome sem quem faz e no infinitivo) Calado, pelo tutor: eventos de início e fim com nome de estado ("Task recebida"); tipo de
       tarefa pela frase (sem ninguém pedir → serviço; no sistema → usuário; à mão → manual); caminho
-      feliz na mesma altura dentro da raia; junção onde os caminhos se encontram
+      feliz na mesma altura dentro da raia; junção onde os caminhos se encontram.
+      Setas (04/12): o roteador isentava "duas saídas do mesmo ponto" como "o desenho normal de uma
+      decisão". Agora a saída num ponto já usado (por outra saída ou por uma chegada) custa um
+      pouco menos que passar por cima de um rótulo (só vence quando o losango não tem ponta
+      livre), e cruzar outra seta tem custo leve, para a ponta nova não trocar um defeito por outro.
+      O nome da própria decisão (embaixo do losango) é rótulo MÓVEL: custa menos que a ponta
+      repetida e sai para o primeiro canto livre quando uma seta passa por ele. Corridas ao vivo:
+      6 com 1 «saída» (o nome segurava "Mudança nova?"), 7 com 0. A corrida 7 teve 7 defeitos de
+      ligação do modelo (Revisar ausente, Implementar repetido); a variação já existia (corrida 4: 11)
 - [ ] 7.4 Sugerido ao aluno, no máximo uma vez por turno e no fim dele, em linguagem do processo e
       com o padrão de deixar como está: ordem das raias pelas passagens, prazo da espera, a base
       como depósito de dados, subprocesso quando passar de 10 passos. A política entra numa frase
