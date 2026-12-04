@@ -19,6 +19,13 @@ import {
 } from '../tools/escrita.js';
 
 /**
+ * Tarefa com verbo no INFINITIVO, a convenção do BPMN: na corrida de 04/12 o modelo copiou o
+ * presente da fala ("a pessoa implementa" → "Implementa as tarefas") em todas as 14 tarefas.
+ */
+const NOME_DO_PASSO = 'O rótulo que aparece no desenho. Tarefa: verbo no infinitivo + objeto ("Implementar as '
+  + 'tarefas da spec"), mesmo quando o aluno fala no presente ("a pessoa implementa as tarefas").';
+
+/**
  * A raia de um passo (D2 de `draw-the-process-as-it-was-described`). Uma declaração só, usada nas
  * quatro ferramentas de criação: o juiz da descrição livre contou 11 tarefas na raia de outra
  * pessoa porque o passo encadeado não tinha como dizer onde ficava.
@@ -35,7 +42,7 @@ const PASSO_DA_DECISAO = Object.freeze({
   type: 'object',
   properties: {
     tipo: { type: 'string', enum: [...TIPOS_CRIAVEIS], description: 'Tipo BPMN do passo, sem o prefixo bpmn:.' },
-    nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
+    nome: { type: 'string', description: NOME_DO_PASSO },
     raia: RAIA_DO_PASSO,
   },
   required: ['tipo'],
@@ -209,7 +216,7 @@ export const FERRAMENTAS = Object.freeze([
             enum: [...TIPOS_CRIAVEIS],
             description: 'Tipo BPMN do elemento, sem o prefixo bpmn:.',
           },
-          nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
+          nome: { type: 'string', description: NOME_DO_PASSO },
           raia: RAIA_DO_PASSO,
           depoisDe: {
             type: 'string',
@@ -290,7 +297,7 @@ export const FERRAMENTAS = Object.freeze([
                   enum: [...TIPOS_CRIAVEIS],
                   description: 'Tipo BPMN do passo, sem o prefixo bpmn:.',
                 },
-                nome: { type: 'string', description: 'O rótulo que aparece no desenho.' },
+                nome: { type: 'string', description: NOME_DO_PASSO },
                 raia: RAIA_DO_PASSO,
               },
               required: ['tipo'],
@@ -344,7 +351,7 @@ export const FERRAMENTAS = Object.freeze([
             enum: [...TIPOS_CRIAVEIS],
             description: 'Tipo BPMN do elemento que abre o caminho, sem o prefixo bpmn:.',
           },
-          nome: { type: 'string', description: 'O r\u00f3tulo do elemento criado.' },
+          nome: { type: 'string', description: NOME_DO_PASSO },
           raia: RAIA_DO_PASSO,
           rotulo: {
             type: 'string',
@@ -378,8 +385,11 @@ export const FERRAMENTAS = Object.freeze([
         + 'diz quantos caminhos a decisão tem e quantos têm rótulo, quantos desfazeres ela custou '
         + 'e, se algum caminho falhar, qual parou e por quê — o que já entrou fica desenhado. '
         + 'Caminho que não tem passo próprio NÃO ganha tarefa inventada: "se sim, segue direto" é '
-        + 'caminho com passos vazio e os passos seguintes em depois; "se não, volta para X" é '
-        + 'caminho com para: "X" (o nome serve).',
+        + 'caminho com passos vazio — com os passos seguintes em depois, se o aluno já os disse; se '
+        + 'ainda não disse, o caminho fica ABERTO e liga sozinho no próximo passo que você criar '
+        + '(a decisão seguinte, por exemplo). "Se não, volta para X" é '
+        + 'caminho com para: "X" (o nome serve). O que o aluno diz ANTES de voltar continua sendo '
+        + 'passo: "se não, ajusta e volta para X" é passos [Ajustar] com para: "X".',
       parameters: {
         type: 'object',
         properties: {
@@ -413,7 +423,8 @@ export const FERRAMENTAS = Object.freeze([
                   type: 'array',
                   description:
                     'Os passos SÓ deste caminho, na ordem; o primeiro é o que a seta liga. Vazio '
-                    + 'quando o caminho segue direto para depois (ou para o elemento de para).',
+                    + 'quando o caminho segue direto: para depois, para o elemento de para, ou, sem '
+                    + 'nenhum dos dois, para o próximo passo que você criar.',
                   items: PASSO_DA_DECISAO,
                 },
                 para: {

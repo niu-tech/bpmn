@@ -1624,6 +1624,74 @@ CENARIOS.push({
 });
 
 /**
+ * D4 contra o bpmn-js de verdade: a volta do laco e as duas saidas da decisao nao passam por cima
+ * de caixa nem de outra seta. Os mesmos dois criterios do juiz (`montar-por-descricao.mjs`).
+ */
+CENARIOS.push({
+  nome: 'setas que desviam: a volta do laco contorna e as saidas nao correm juntas (D4)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `${MEDIR_SOBREPOSICAO}
+     const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_PROCESSO_PLANO)}], 'plano.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Tarefa_1'); i++) await new Promise((r) => setTimeout(r, 250));
+
+     await F('criar_pool', { nome: 'Time' });
+     await F('criar_raia', { nome: 'Quem faz' });
+     await F('criar_raia', { nome: 'Quem ajusta' });
+     await F('criar_elemento', { tipo: 'Task', nome: 'Revisar', depoisDe: 'Tarefa_1' });
+     const r = await F('criar_decisao', {
+       pergunta: 'Aceita?', depoisDe: 'Revisar',
+       caminhos: [
+         { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Ajustar', raia: 'Quem ajusta' }], para: 'Revisar' },
+         { rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Arquivar' }, { tipo: 'EndEvent', nome: 'Fim' }] },
+       ],
+     });
+     await new Promise((res) => setTimeout(res, 300));
+     const d = window.__bpmnAssist.desenho;
+     const nome = (id) => (d.nos.find((n) => n.id === id) || {}).nome || id;
+     const atravessa = d.nos.filter((n) => /Task|Event|Gateway/.test(n.tipo))
+       .flatMap((n) => (window.__linhaAtravessa(n.id) || []).map((l) => nome(n.id) + ' <- ' + JSON.stringify(l)));
+     // Seta por cima de seta, como o juiz: 6 pontos na mesma celula de 4 px.
+     const pontos = (id) => {
+       const p = [...document.querySelectorAll('g.djs-connection[data-element-id="' + id + '"] path')]
+         .sort((x, y) => y.getTotalLength() - x.getTotalLength())[0];
+       if (!p) return [];
+       const m = p.getScreenCTM(); const out = [];
+       for (let s = 0; s <= p.getTotalLength(); s += 6) { const q = p.getPointAtLength(s); out.push(Math.round((q.x * m.a + q.y * m.c + m.e) / 4) + ',' + Math.round((q.x * m.b + q.y * m.d + m.f) / 4)); }
+       return out;
+     };
+     const seq = d.ligacoes.filter((l) => /SequenceFlow/.test(l.tipo || 'SequenceFlow'));
+     const juntas = [];
+     for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) {
+       const b = new Set(pontos(seq[j].id));
+       if (pontos(seq[i].id).filter((k) => b.has(k)).length >= 6) juntas.push(nome(seq[i].de) + '->' + nome(seq[i].para) + ' x ' + nome(seq[j].de) + '->' + nome(seq[j].para));
+     }
+     // A resposta inteira dentro de UMA raia, como o juiz: rotulo na borda e' rotulo cortado.
+     const raias = d.nos.filter((n) => n.tipo === 'Lane').map((n) => window.__caixa(n.id));
+     const cabe = (a, b) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
+     const respostas = [...document.querySelectorAll('g.djs-shape[data-element-id$="_label"]')]
+       .filter((g) => /^(Sim|Nao)$/.test((g.textContent || '').trim()))
+       .map((g) => { const b = g.getBoundingClientRect(); return { texto: g.textContent.trim(), caixa: { x: b.left, y: b.top, w: b.width, h: b.height } }; });
+     // Mais estrito que "numa raia qualquer": na raia DA DECISAO, junto da saida (4.3).
+     const gw = window.__caixa(r && r.resultado && r.resultado.decisao && r.resultado.decisao.id);
+     const raiaDaDecisao = gw && raias.find((l) => l && cabe(l, gw));
+     const folga = (a, b) => Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
+     const cortados = respostas.filter((x) => !raiaDaDecisao || !cabe(raiaDaDecisao, x.caixa) || folga(gw, x.caixa) > 14).map((x) => x.texto);
+     return {
+       ok: r && r.ok === true && atravessa.length === 0 && juntas.length === 0
+         && respostas.length === 2 && cortados.length === 0,
+       atravessa, juntas, respostas: respostas.map((x) => x.texto), cortados,
+     };`,
+  ],
+});
+
+/**
  * O QUE O TUTOR DESENHA SE VE, e o que se baixa tem a cara da tela (2026-12-04).
  *
  * Os dois vieram da corrida do juiz: o tutor, aberto pela alavanca com o convite no ar, desenhou

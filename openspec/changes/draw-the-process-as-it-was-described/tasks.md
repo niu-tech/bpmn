@@ -35,16 +35,29 @@
 
 ## 4. A volta contorna, a raia não sobra, o rótulo cabe (D4, D5)
 
-- [ ] 4.1 `ligar` com rota por fora quando o destino está atrás ou há forma no caminho
+- [x] 4.1 `ligar` com rota por fora quando o destino está atrás ou há forma no caminho
+      (o `layouter` do modelador troca a rota do bpmn-js quando ela atravessa caixa, corre junto
+      de outra seta ou passa por rótulo: `src/rotas/`. Vale também para o desenho à mão, e o
+      Ctrl+Z continua de um passo só. Forma nova por cima de seta refaz a seta)
 - [x] 4.2 `criar_raia` num pool sem raias: nomeia as duas do bpmn-js, não soma uma terceira
       (adiantada no bloco 2: era o que faltava para a família "raia" chegar a zero)
-- [ ] 4.3 Medir o rótulo cortado e consertar pelo menor caminho (altura da raia ou posição)
-- [ ] 4.4 Portões no navegador para os três; ao vivo, "seta" e "rotulo" a zero
+- [x] 4.3 Medir o rótulo cortado e consertar pelo menor caminho (altura da raia ou posição)
+      (a resposta da decisão fica junto da saída, no primeiro lugar livre; o juiz mede o rótulo
+      pelo texto e a forma pelo contorno, sem a área de clique invisível)
+- [x] 4.4 Portões no navegador para os três; ao vivo, "seta" e "rotulo" a zero
+      (portão "setas que desviam", que falha sem o traçador e sem a posição da resposta)
 - [x] 4.5 Fundo do modelador declarado claro: num navegador em modo escuro o pool aparecia cercado
       de preto (visto pelo dono no navegador do app, 04/12)
-- [ ] 4.6 Conferir a IMAGEM de cada corrida, não só o número do juiz: o dono viu linha por cima de
+- [x] 4.6 Conferir a IMAGEM de cada corrida, não só o número do juiz: o dono viu linha por cima de
       tarefa, linha dentro de gateway e texto sobre texto. O que o olho achar e o juiz não contar
       vira regra do juiz antes de consertar
+      (o olho achou a seta dobrada do caminho aberto: `conectar` não duplica seta entre o mesmo
+      par. E achou a tarefa em cima da divisa de raia: virou regra do juiz, conserto na 4.7)
+- [ ] 4.7 O 2º caminho de uma decisão nasce inteiro dentro da raia. Medido: nas 3 corridas de 04/12,
+      "Retomar spec" ficou na divisa entre "Pessoa do time" e "Claude". Tentado e desfeito: crescer a
+      raia no `shape.create` muda o centro dela no meio do comando, e os passos seguintes (que nascem
+      no centro da raia, `noCentroDa`) caem fora do lugar: 9 a 12 defeitos por corrida. Caminho a
+      tentar: crescer a raia só no fim da ferramenta, ou abrir a vaga do 2º caminho dentro da raia
 
 ## 5. Prompt e prova final (D6)
 

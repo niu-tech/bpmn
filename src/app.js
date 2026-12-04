@@ -6,6 +6,7 @@ import "bpmn-js/dist/assets/bpmn-font/css/bpmn.css";
 import "./themes/bizagi-theme.css";
 
 import TokenSimulationModule from "bpmn-js-token-simulation";
+import RotasModule from "./rotas/index.js";
 import "bpmn-js-token-simulation/assets/css/bpmn-js-token-simulation.css";
 
 import "./batchsim/batch-sim.css";
@@ -830,7 +831,7 @@ function receberQuemChega(modeler, abertura, ajudante) {
 async function run() {
   const modeler = new Modeler({
     container: "#canvas",
-    additionalModules: [TokenSimulationModule],
+    additionalModules: [TokenSimulationModule, RotasModule],
   });
 
   enableAutoMarkers(modeler);

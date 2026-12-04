@@ -252,6 +252,15 @@ test('a leitura nomeia quem está sem nenhuma ligação — o defeito mais comum
   assert.ok(!/Sem nenhuma ligação:[^.]*Montar/.test(tela));
 });
 
+test('a leitura nomeia o passo que PAROU sem saida, fora o que acabou de ser tocado (04/12)', () => {
+  // "Montar a pizza" tem entrada e nenhuma saída: é o caminho que ficou sem continuar.
+  assert.match(estadoDaTela(acessoFalso()), /Ainda sem saída[^.]*"Montar a pizza"/);
+  // O que acabou de ser criado é a ponta da linha, de propósito: não entra.
+  assert.ok(!/Ainda sem saída/.test(estadoDaTela(acessoFalso(), { tocado: 'Task_1' })));
+  // E o que não tem ligação nenhuma fica só na outra frase.
+  assert.ok(!/Ainda sem saída[^.]*Assar/.test(estadoDaTela(acessoFalso())));
+});
+
 test('a leitura diz o que o aluno selecionou, porque é com isso que ele fala "esse aqui"', () => {
   assert.match(estadoDaTela(acessoFalso(DIAGRAMA, { selecionado: assar })), /selecionado/);
   assert.ok(!/selecionado/.test(estadoDaTela(acessoFalso())));

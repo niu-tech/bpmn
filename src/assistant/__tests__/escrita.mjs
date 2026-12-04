@@ -1717,10 +1717,68 @@ testAsync('D3: caminho vazio com para so liga; todos vazios abrem a juncao pela 
     acesso.elementos().slice(0, n).filter((e) => !e.waypoints && !e.labelTarget).length);
 });
 
+testAsync('D3: "se sim, segue direto" dito antes do proximo passo fica ABERTO e liga nele', async () => {
+  const { exec, acesso } = comInicio();
+  const d1 = await exec.criar_decisao({
+    pergunta: 'Ja esta na base?', depoisDe: 'StartEvent_1',
+    caminhos: [{ rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Cadastrar' }] }, { rotulo: 'Sim', passos: [] }],
+  });
+  assert.equal(d1.parou, null);
+  assert.deepEqual(d1.caminhosAbertos, ['Sim']);
+  assert.equal(tarefas(acesso).length, 1, 'caminho aberto criou tarefa');
+  // A frase seguinte do aluno: "aí vem outra decisão" -- o gateway novo recebe o Sim.
+  const d2 = await exec.criar_decisao({
+    pergunta: 'E nova?', depoisDe: d1.caminhos[0].criados[0].id,
+    caminhos: [{ rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Abrir' }] }, { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Retomar' }] }],
+  });
+  assert.equal(saidaRotulada(acesso, d1.decisao.id, 'Sim')?.target?.id, d2.decisao.id);
+  // Uma vez só: o passo seguinte não recebe outro "Sim".
+  assert.equal(acesso.entradasESaidas(d2.caminhos[0].criados[0].id).entradas.length, 1);
+  // Nenhum caminho levando a lugar algum continua recusado.
+  await assert.rejects(() => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos: [{ rotulo: 'A', passos: [] }, { rotulo: 'B', passos: [] }] }), /tipo_invalido/);
+});
+
+testAsync('D3: caminho aberto ja ligado vem no resultado da decisao, e ligar de novo nao duplica a seta', async () => {
+  // Corridas de 04/12: a 2a decisão (depois de "Cadastrar") ligou sozinha o "Sim" aberto da 1a,
+  // mas o resultado não dizia; o modelo chamou conectar de novo e ficaram duas setas por cima.
+  const { exec, acesso } = comInicio();
+  const d1 = await exec.criar_decisao({
+    pergunta: 'Ja esta na base?', depoisDe: 'StartEvent_1',
+    caminhos: [{ rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Cadastrar' }] }, { rotulo: 'Sim', passos: [] }],
+  });
+  const d2 = await exec.criar_decisao({
+    pergunta: 'E nova?', depoisDe: d1.caminhos[0].criados[0].id,
+    caminhos: [{ rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Abrir' }] }, { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Retomar' }] }],
+  });
+  assert.deepEqual(d2.caminhoAbertoLigado, [{ decisao: d1.decisao.id, rotulo: 'Sim' }]);
+  const doD1 = () => acesso.entradasESaidas(d2.decisao.id).entradas.filter((c) => c.source?.id === d1.decisao.id);
+  const c = await exec.conectar({ de: d1.decisao.id, para: d2.decisao.id });
+  assert.equal(c.jaExistia, true);
+  await exec.ramificar({ decisao: d1.decisao.id, rotulo: 'Sim', para: d2.decisao.id });
+  assert.equal(doD1().length, 1, 'duas setas do mesmo gateway para a decisao seguinte');
+  assert.equal(saidaRotulada(acesso, d1.decisao.id, 'Sim')?.target?.id, d2.decisao.id);
+});
+
 testAsync('D3: para que nao existe recusa com nome; nome repetido pede o id', async () => {
   const { exec } = comInicio();
   const gw = (await exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'Ok?', depoisDe: 'StartEvent_1' })).criado.id;
   await assert.rejects(() => exec.ramificar({ decisao: gw, rotulo: 'Nao', para: 'Fantasma' }), /elemento_nao_encontrado.*Fantasma/);
+});
+
+testAsync('"nos dois casos": o mesmo passo de novo, logo depois, recusa UMA vez com o id para ligar', async () => {
+  const { exec, acesso } = comInicio();
+  const a = (await exec.criar_elemento({ tipo: 'Task', nome: 'Abrir spec', depoisDe: 'StartEvent_1' })).criado.id;
+  const b = (await exec.criar_elemento({ tipo: 'Task', nome: 'Retomar spec', depoisDe: 'StartEvent_1', comoRamo: true })).criado.id;
+  const primeira = await exec.criar_sequencia({ depoisDe: a, passos: [{ tipo: 'Task', nome: 'Implementar' }] });
+  const id = primeira.criados[0].id;
+  await assert.rejects(
+    () => exec.criar_sequencia({ depoisDe: b, passos: [{ tipo: 'Task', nome: 'implementar' }] }),
+    new RegExp(`ja_existe.*${id}.*conectar`, 's'),
+  );
+  assert.equal(tarefas(acesso).filter((n) => /implementar/i.test(n)).length, 1);
+  // Pediu de novo: é decisão dele, e o passo com o mesmo nome nasce.
+  await exec.criar_sequencia({ depoisDe: b, passos: [{ tipo: 'Task', nome: 'Implementar' }] });
+  assert.equal(tarefas(acesso).filter((n) => /implementar/i.test(n)).length, 2);
 });
 
 testAsync('gemeo de pool: o mesmo nome duas vezes recusa e devolve o id do que existe', async () => {

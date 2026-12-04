@@ -36,6 +36,23 @@ import { pathToFileURL } from 'node:url';
 
 import { dirigir } from './drive-page.mjs';
 
+/**
+ * MICROFONE MUDO para a conversa digitada. Sem ele o Chromium põe o TOM sintético no microfone
+ * que o site abre, o VAD do Gemini ouve o bipe como fala e interrompe o tutor: na corrida de
+ * 2026-12-04 foram 3 `ws.interrupted`, o aviso de eco na tela e um turno fechado sem resposta.
+ * Era defeito do instrumento, não do site. WAV PCM16 mono 16 kHz, cabeçalho canônico de 44 bytes.
+ */
+function wavMudo(caminho, segundos = 2) {
+  const dados = 16000 * 2 * segundos;
+  const b = Buffer.alloc(44 + dados);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + dados, 4); b.write('WAVE', 8);
+  b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(dados, 40);
+  writeFileSync(caminho, b);
+  return caminho;
+}
+
 const argv = process.argv.slice(2);
 const arg = (nome, padrao = null) => { const i = argv.indexOf(nome); return i >= 0 ? argv[i + 1] : padrao; };
 
@@ -82,6 +99,11 @@ const TURNO = (texto) => `
     if (fechou && calmo >= 10) { motivo = 'turno fechado'; break; }
     if (calmo >= 100) { motivo = '40 s de silencio sem fecho'; break; }
   }
+  // E a FALA terminar de tocar: o turno fecha no servidor com segundos de audio ainda na fila, e
+  // o texto seguinte cortava o tutor no meio (3 ws.interrupted na corrida de 2026-12-04).
+  // \`som.buffer\` vem a cada ~3 s com o que falta tocar; espera um que diga zero (teto de 40 s).
+  const tocando = () => { const s = window.__bpmnAssist.eventos.filter((e) => e.key === 'som.buffer').at(-1); return s && !/ms=0\\b/.test(String(s.detail)); };
+  for (let i = 0; i < 100 && tocando(); i++) await new Promise((r) => setTimeout(r, 400));
   const ev = window.__bpmnAssist.eventos.filter(util).slice(antes);
   return {
     fim: motivo,
@@ -112,7 +134,9 @@ const COLHER = `
     id: n.getAttribute('data-element-id'),
     dono: n.getAttribute('data-element-id').replace(/_label$/, ''),
     texto: (n.textContent || '').trim(),
-    caixa: caixa(n),
+    // O TEXTO, não o grupo: o grupo leva a área de clique e o contorno de seleção, que ninguém vê,
+    // e fazia um "Sim" a 10 px do gateway contar como "por cima" dele (04/12).
+    caixa: caixa(n.querySelector('text') ?? n),
   })).filter((r) => r.texto && r.caixa && r.caixa.w && r.caixa.h);
   // Pontos de cada seta, em coordenada de tela, de 6 em 6 px.
   const setas = d.ligacoes.map((l) => {
@@ -163,7 +187,8 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
     if (sai.length >= 2 && !/Parallel/.test(f.tipo)) {
       if (!f.nome) defeitos.push({ tipo: 'gateway', onde: nome(f.id), porque: 'abre caminhos e nao tem a pergunta escrita' });
       for (const s of sai.filter((x) => !x.nome)) defeitos.push({ tipo: 'gateway', onde: nome(f.id), porque: `a saida para "${nome(s.para)}" nao tem resposta escrita` });
-      for (const s of entra.filter((x) => /^(sim|n[aã]o)$/i.test(x.nome ?? ''))) defeitos.push({ tipo: 'gateway', onde: nome(f.id), porque: `"${s.nome}" esta na seta que ENTRA, vinda de "${nome(s.de)}"` });
+      // Vinda de OUTRO gateway é a resposta dele ("já está na base? —Sim→ é nova?"): certo (04/12).
+      for (const s of entra.filter((x) => /^(sim|n[aã]o)$/i.test(x.nome ?? '') && !/Gateway/.test(formas.find((f) => f.id === x.de)?.tipo ?? ''))) defeitos.push({ tipo: 'gateway', onde: nome(f.id), porque: `"${s.nome}" esta na seta que ENTRA, vinda de "${nome(s.de)}"` });
     }
   }
 
@@ -172,7 +197,7 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
     if (toca(solidas[i].caixa, solidas[j].caixa)) defeitos.push({ tipo: 'sobreposicao', onde: nome(solidas[i].id), porque: `por cima de "${nome(solidas[j].id)}"` });
   }
   for (const r of rotulos) {
-    for (const f of solidas) if (f.id !== r.dono && toca(r.caixa, f.caixa)) defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: `por cima de "${nome(f.id)}"` });
+    for (const f of solidas) if (f.id !== r.dono && toca(r.caixa, f.contorno ?? f.caixa)) defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: `por cima de "${nome(f.id)}"` });
     for (const o of rotulos) if (o.id > r.id && toca(r.caixa, o.caixa)) defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: `por cima do rotulo "${o.texto}"` });
   }
   for (const f of solidas.filter((x) => /Task|SubProcess|CallActivity/.test(x.tipo) && x.texto && x.contorno)) {
@@ -194,6 +219,11 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
     const dona = raias.filter((r) => cx >= r.caixa.x && cx <= r.caixa.x + r.caixa.w && cy >= r.caixa.y && cy <= r.caixa.y + r.caixa.h)
       .sort((a, b) => a.caixa.w * a.caixa.h - b.caixa.w * b.caixa.h)[0];
     (porRaia[dona ? (dona.nome ?? dona.tipo) : '(fora de qualquer raia)'] ??= []).push(f.nome ?? f.tipo);
+    // A forma inteira dentro da raia: em cima da divisa, o leitor não sabe de quem é (04/12).
+    const c = f.contorno ?? f.caixa;
+    if (dona?.tipo === 'Lane' && !contem({ x: dona.caixa.x - 1, y: dona.caixa.y - 1, w: dona.caixa.w + 2, h: dona.caixa.h + 2 }, c)) {
+      defeitos.push({ tipo: 'raia', onde: nome(f.id), porque: `passa da divisa da raia "${dona.nome}"` });
+    }
   }
   if (porRaia['(fora de qualquer raia)'] && raias.length) defeitos.push({ tipo: 'raia', onde: porRaia['(fora de qualquer raia)'].join(', '), porque: 'fora de todas as raias' });
 
@@ -205,6 +235,14 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
   // "Segue direto" e "volta para X" sao SETA, nao trabalho: tarefa com esse nome e' enchimento.
   for (const f of nos.filter((x) => /Task/.test(x.tipo) && /^(seguir|segue|prosseguir|continuar|voltar|retornar|ir para)\b/i.test(x.nome ?? ''))) {
     defeitos.push({ tipo: 'enchimento', onde: nome(f.id), porque: 'e\' um passo de fluxo desenhado como tarefa' });
+  }
+  // A MESMA tarefa duas vezes: o caminho que devia JUNTAR num passo virou duas copias dele
+  // ("nos dois casos", 04/12). Contar so' tarefas escondia isto num "veio 16".
+  const vistas = new Map();
+  for (const f of nos.filter((x) => /Task/.test(x.tipo) && x.nome)) {
+    const k = palavras(f.nome).join(' ');
+    if (vistas.has(k)) defeitos.push({ tipo: 'repetida', onde: nome(f.id), porque: `o mesmo passo ja' existe: "${vistas.get(k)}"` });
+    else vistas.set(k, f.nome);
   }
   // Quem faz o que: a tarefa cujo nome casa com o trecho tem de estar na raia dita.
   for (const [raia, trechos] of Object.entries(esperado.raiaDe ?? {})) for (const trecho of trechos) {
@@ -263,6 +301,25 @@ function autoteste() {
   sujo.setas[4].pontos = [[450, 240], [300, 40], [150, 40]];      // a volta passa por dentro do gateway
   sujo.formas.push(f('x', 'Task', 'Seguir direto', cx(800, 0)));  // enchimento, e solto
   ok(tipos(sujo) === 'enchimento,gateway,ponta solta,seta', `desenho sujo acusou: ${tipos(sujo)}`);
+  // "Sim" que ENTRA numa decisão vindo de OUTRA decisão é a resposta dela, não defeito (04/12).
+  const encadeada = structuredClone(limpo);
+  encadeada.formas.push(f('g2', 'ExclusiveGateway', 'Nova?', cx(500, 15, 50, 50)), f('c', 'Task', 'Abrir', cx(650, 100)));
+  encadeada.setas[2] = s('3', 'g', 'g2', 'Sim');
+  encadeada.setas.push(s('6', 'g2', 'e', 'Sim'), s('7', 'g2', 'c', 'Não'), s('8', 'c', 'e'));
+  ok(tipos(encadeada) === '', `decisao encadeada acusou: ${tipos(encadeada)}`);
+  const naTarefa = structuredClone(limpo);
+  naTarefa.setas[1].nome = 'Sim';                                 // "Sim" saindo de uma TAREFA para a decisao
+  ok(tipos(naTarefa) === 'gateway', `Sim na seta que entra vinda de tarefa acusou: ${tipos(naTarefa)}`);
+  // Rótulo DENTRO do desenho do gateway continua defeito; a 10 px dele, não (medido no contorno).
+  const rotulado = (y) => ({ ...structuredClone(limpo), rotulos: [{ id: '3_label', dono: '3', texto: 'Sim', caixa: cx(280, y, 20, 14) }] });
+  const comContorno = (d) => { d.formas.find((x) => x.id === 'g').contorno = cx(260, 15, 50, 50); return d; };
+  ok(tipos(comContorno(rotulado(30))) === 'rotulo', 'rotulo por cima do gateway nao foi acusado');
+  const encostado = comContorno(rotulado(30)); encostado.rotulos[0].caixa = cx(320, 0, 20, 14);
+  ok(tipos(encostado) === '', `rotulo a 10 px do gateway acusou: ${tipos(encostado)}`);
+  const dobrada = structuredClone(limpo);
+  dobrada.formas.push(f('a2', 'Task', 'conferir', cx(100, 300)));
+  dobrada.setas.push(s('9', 'b', 'a2'), s('10', 'a2', 'e'));
+  ok(tipos(dobrada) === 'repetida', `tarefa repetida acusou: ${tipos(dobrada)}`);
   console.log('autoteste ok: o juiz ve gateway sem resposta, enchimento, ponta solta e seta atravessando.');
 }
 
@@ -283,6 +340,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     largura: 1600,
     altura: 1000,
     headless: !argv.includes('--ver'),
+    mic: wavMudo(`${pasta}/mudo.wav`),
+    micEmLaco: true,
+    micSemCauda: true,
     shot: `${pasta}/tela.png`,
     passos: bpmn ? [RESTAURAR(readFileSync(bpmn, 'utf8')), COLHER] : [CONECTAR(chave), ...roteiro.turnos.map(TURNO), COLHER],
     onPasso: (p, i) => console.log(`passo ${i}: ${p.erro ? `ERRO ${p.erro}` : JSON.stringify(p.valor?.setas ? { colhido: true } : p.valor).slice(0, 700)}`),

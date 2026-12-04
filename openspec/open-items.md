@@ -889,3 +889,34 @@ guardado em lugar nenhum"*.
 - **Aviso de eco numa sessão só digitada**: a corrida mostrou "O ajudante estava sendo cortado
   sem parar — provavelmente o som dele voltando pelo microfone", sem microfone aberto. **Meu**:
   investigar no bloco 5, junto da prova por voz.
+- **O juiz interrompia o próprio tutor** (bloco 4): o Chromium põe um TOM no microfone falso, o
+  site abre o microfone e o VAD do Gemini ouvia o bipe como fala. Foram 3 `ws.interrupted` numa
+  sessão só digitada, o aviso de eco na tela e o turno 3 fechado sem resposta. Agora o juiz usa
+  um microfone mudo. Era o instrumento, não o site. **Fechado.** (O aviso de eco do site
+  estava certo: havia interrupções seguidas de verdade.)
+- **Juiz com falso positivo**: "Sim" na seta que entra numa decisão vindo de OUTRA decisão é a
+  resposta dela ("já está na base? —Sim→ é nova?"), não defeito. Corrigido, com autoteste.
+- **`criar_decisao` com caminho vazio sem `depois`** foi recusado uma vez na corrida: "segue
+  direto" com o próximo passo só na frase seguinte. A recusa ensinou e o modelo ligou depois com
+  `ramificar` + `para`, mas custou dois desfazer. Medir de novo antes de mudar o contrato.
+- **O juiz mandava o turno seguinte com o tutor ainda falando**: o turno fecha no servidor com
+  segundos de áudio na fila, e o texto novo cortava a fala. Agora ele espera a fala acabar
+  (`som.buffer` em zero). **Fechado.**
+- **Aviso de eco falso no site**: interrupção logo depois de uma mensagem digitada é o aluno
+  escrevendo por cima, não eco. Agora não conta para o aviso nem para a meia-duplex. **Fechado.**
+- **"Nos dois casos" virava dois passos iguais**: o tutor recusa uma vez o passo que acabou de
+  criar com o mesmo nome e tipo, e dá o id para ligar; se o modelo pedir de novo, cria. O juiz
+  acusa tarefa repetida (família «repetida»). **Fechado.**
+- **"Se sim, segue direto" antes do próximo passo existir**: a recusa fazia o modelo largar a
+  decisão seguinte. Agora o caminho fica aberto e liga sozinho no próximo passo criado. A
+  leitura do desenho passou a dizer quais passos pararam sem saída. **Fechado.**
+- **Duas setas do mesmo gateway para a decisão seguinte**: o caminho aberto ligava sozinho, o
+  resultado da decisão não dizia, e o modelo ligava de novo à mão. Agora o resultado diz
+  (`caminhoAbertoLigado`) e `conectar`/`ramificar` usam a seta que já existe. **Fechado.**
+- **Tarefa em cima da divisa de raia**: o 2º caminho de uma decisão nascia abaixo do 1º e passava
+  da raia. O juiz passou a acusar (família «raia»). Crescer a raia no meio do comando piorou tudo
+  (desfeito); o conserto é a tarefa 4.7. **Aberto.**
+- **Nomes no presente** ("Implementa as tarefas"): o modelo copiava o tempo da fala. A descrição
+  do nome pede verbo no infinitivo. **A medir nas corridas.**
+- **"Ajusta e volta para a revisão" sem a tarefa "Ajustar"** (1 corrida em 4): o modelo pôs a volta
+  em "Implementar". Vai para a linha do prompt (5.1).

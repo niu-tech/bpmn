@@ -221,6 +221,22 @@ export function criarExecutoresDeEscrita({
   const fatos = (tocado, antes) => fatosDaTela(acesso, { tocado, antes });
 
   const chave = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+  // Os passos que o tutor criou há pouco, e os gêmeos já avisados uma vez (ver criar_elemento).
+  const criadosAgora = new Map();
+  const avisados = new Set();
+  /**
+   * CAMINHOS ABERTOS (D3): "se sim, segue direto" dito ANTES do passo seguinte existir. O caminho
+   * fica esperando e liga, com o rótulo, no próximo passo criado. Recusar custou caro ao vivo
+   * (04/12): duas recusas seguidas e o modelo largou a decisão seguinte inteira.
+   */
+  let abertos = [];
+  /**
+   * A seta que JÁ vai de `origem` a `destino`. Duas setas de sequência entre o mesmo par nunca é o
+   * que o aluno quis: nas corridas de 04/12 o modelo ligava à mão o que o caminho aberto já tinha
+   * ligado, e ficavam duas linhas uma por cima da outra.
+   */
+  const setaEntre = (origem, destino) => acesso.entradasESaidas(origem.id).saidas
+    .find((f) => String(f.type) === 'bpmn:SequenceFlow' && f.target?.id === destino.id) ?? null;
 
   /**
    * Por id ou pelo NOME, como o aluno fala ("volta para Revisar entrega"). O nome é o que serve
@@ -365,6 +381,24 @@ export function criarExecutoresDeEscrita({
             + 'use este id se quiser movê-lo, renomeá-lo ou ligá-lo',
           );
         }
+        /**
+         * O GÊMEO DE AGORA HÁ POUCO: o mesmo passo que o próprio tutor acabou de criar, em outro
+         * lugar. Medido no juiz de 04/12: "nos dois casos, a pessoa implementa" virou duas filas
+         * "Implementar → Registrar", uma no fim de cada caminho, com 500 ms entre elas.
+         * Recusa UMA vez, com o id para ligar; se o modelo pedir de novo, acredita (nome repetido
+         * num processo grande é legítimo, e a decisão é dele).
+         */
+        const chaveDoPasso = `${tipoBpmn}|${chave(rotuloPedido)}`;
+        const recente = criadosAgora.get(chaveDoPasso);
+        if (recente && Date.now() - recente.em < 60000 && acesso.porId(recente.id) && !avisados.has(chaveDoPasso)) {
+          avisados.add(chaveDoPasso);
+          throw nomeado(
+            ERROS_ESCRITA.JA_EXISTE,
+            `acabei de criar ${tipoCurto(tipoBpmn)} "${rotuloPedido}" [${recente.id}] e não criei outro. Se é o MESMO `
+            + `passo ("nos dois casos"), ligue este caminho nele com conectar(para: "${recente.id}"); se é outro `
+            + 'passo com o mesmo nome, peça de novo e eu crio',
+          );
+        }
       }
 
       /**
@@ -448,11 +482,23 @@ export function criarExecutoresDeEscrita({
         throw nomeado(ERROS_ESCRITA.NAO_MUDOU, `o elemento nasceu sem o nome "${rotuloPedido}"`);
       }
 
+      if (rotuloPedido) criadosAgora.set(`${tipoBpmn}|${chave(rotuloPedido)}`, { id: confirmado.id, em: Date.now() });
+      const caminhoAbertoLigado = [];
+      for (const a of abertos.splice(0)) {
+        const gw = acesso.porId(a.decisao);
+        if (!gw || gw.id === confirmado.id) continue;
+        try {
+          const c = setaEntre(gw, confirmado) ?? acesso.ligar({ de: gw, para: confirmado, rotulo: a.rotulo });
+          if (c && !nomeDe(c)) acesso.renomear({ el: c, nome: a.rotulo });
+          if (c && acesso.porId(c.id)) caminhoAbertoLigado.push({ decisao: a.decisao, rotulo: a.rotulo });
+        } catch { /* a regra do BPMN recusou: o caminho segue aberto no desenho, e o fato diz */ }
+      }
       const { entradas, saidas } = acesso.entradasESaidas(confirmado.id);
       return {
         criado: resumir(confirmado),
         // Quando há âncora o bpmn-js cria a ligação junto. Dizer isso evita o agente ligar de novo.
         ligadoA: ancora ? resumir(ancora) : null,
+        ...(caminhoAbertoLigado.length ? { caminhoAbertoLigado } : {}),
         ligacao: entradas[0] ? resumir(entradas[0]) : null,
         // Inserido no meio: o bpmn-js religou os dois lados, então ele JÁ está no caminho.
         inseridoEntre: anterior
@@ -623,12 +669,13 @@ export function criarExecutoresDeEscrita({
       });
       // D3: o que vem quando os caminhos se juntam. Caminho vazio leva direto ao primeiro deles.
       const junta = Array.isArray(depois) ? depois.filter((x) => x && typeof x === 'object') : [];
-      const solto = trilhas.find((t) => !t.passos.length && !t.para);
-      if (solto && !junta.length) {
+      // Caminho vazio sem destino fica ABERTO e liga no próximo passo criado. Só a decisão em que
+      // NENHUM caminho leva a lugar algum é recusada: ela não desenharia nada além do losango.
+      if (!junta.length && trilhas.every((t) => !t.passos.length && !t.para)) {
         throw nomeado(
           ERROS_ESCRITA.TIPO_INVALIDO,
-          `o caminho "${solto.rotulo}" veio sem passos e sem destino. Se ele segue direto, diga para onde: `
-          + '"para" (um elemento que já existe, por id ou nome) ou "depois" (os passos de quando os caminhos se juntam)',
+          'nenhum caminho leva a lugar algum: dê passos a pelo menos um, ou "para" (um elemento que já '
+          + 'existe), ou "depois" (os passos de quando os caminhos se juntam)',
         );
       }
       // O gateway conta como elemento: o teto é do RESULTADO que volta ao modelo, não dos passos.
@@ -736,6 +783,10 @@ export function criarExecutoresDeEscrita({
           const t = trilhas[i];
           if (i === base || i === consumido) continue;
           try {
+            if (!t.passos.length && !t.para && !juncao) {
+              feitos[i].aberto = true;
+              continue;
+            }
             if (!t.passos.length) {
               const ramo = await exec.ramificar({ decisao: idDaDecisao, rotulo: t.rotulo, para: t.para ?? juncao });
               feitos[i].ligadoA = ramo.ligou;
@@ -754,12 +805,22 @@ export function criarExecutoresDeEscrita({
       if (base >= 0) feitos[base].ligadoA = depoisCriados[0] ?? null;
       if (consumido >= 0) feitos[consumido].ligadoA = depoisCriados[0] ?? null;
 
+      const novosAbertos = feitos.filter((f) => f.aberto).map((f) => ({ decisao: idDaDecisao, rotulo: f.rotulo }));
+      abertos.push(...novosAbertos);
       const quantos = acesso.caminhosDe?.(idDaDecisao) ?? null;
       const ultimo = depoisCriados.at(-1)?.id ?? feitos.findLast((f) => f.criados.length)?.criados.at(-1)?.id ?? idDaDecisao;
       return {
         decisao: gw.criado,
+        // O caminho aberto de uma decisão anterior que ESTA decisão recebeu: já está ligado.
+        ...(gw.caminhoAbertoLigado ? { caminhoAbertoLigado: gw.caminhoAbertoLigado } : {}),
         caminhos: feitos,
         ...(junta.length ? { depois: depoisCriados } : {}),
+        // O que ficou esperando o próximo passo — dito, para o modelo não ligar de novo à mão.
+        ...(novosAbertos.length ? {
+          caminhosAbertos: novosAbertos.map((a) => a.rotulo),
+          aviso: `o caminho ${novosAbertos.map((a) => `"${a.rotulo}"`).join(' e ')} ficou aberto: liga sozinho, `
+            + 'com o rótulo, no próximo passo que você criar',
+        } : {}),
         /**
          * Quantos caminhos ela tem AGORA e quantos têm rótulo, lidos do DESENHO — como em
          * `ramificar`. É por aqui que o modelo descobre sozinho que a decisão ficou pela metade,
@@ -818,7 +879,7 @@ export function criarExecutoresDeEscrita({
         const destino = exigirElemento(para.trim(), 'para');
         let seta;
         try {
-          seta = acesso.ligar({ de: alvo, para: destino, rotulo: marca });
+          seta = setaEntre(alvo, destino) ?? acesso.ligar({ de: alvo, para: destino, rotulo: marca });
         } catch (err) {
           throw nomeado(ERROS_ESCRITA.CONEXAO_INVALIDA, err?.message ?? `${alvo.id} -> ${destino.id}`);
         }
@@ -895,6 +956,17 @@ export function criarExecutoresDeEscrita({
       const retratoAntes = retrato();
       const origem = exigirElemento(de, 'de');
       const destino = exigirElemento(para, 'para');
+
+      const ja = setaEntre(origem, destino);
+      if (ja) {
+        return {
+          ligou: { de: resumir(origem), para: resumir(destino) },
+          jaExistia: true,
+          id: ja.id,
+          aviso: 'essa seta já existia (o caminho aberto liga sozinho): nada novo foi desenhado',
+          tela: tela(destino.id, retratoAntes),
+        };
+      }
 
       let conexao;
       try {

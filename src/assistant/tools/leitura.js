@@ -292,6 +292,20 @@ export function estadoDaTela(acesso, { tocado = null, antes = null } = {}) {
     }).join(', ')}.`);
   }
 
+  /**
+   * OS PASSOS SEM SAÍDA, fora o que acabou de ser tocado (ele é a ponta da linha, de propósito).
+   * ⚠ Juiz de 2026-12-04: "nos dois casos, a pessoa implementa" ligou só um dos dois caminhos, e
+   * "Retomar a spec" ficou sem saída — nada na leitura dizia isso ao modelo. Fato, não ordem.
+   */
+  const semSaida = formas.filter((e) => e.id !== tocado && !e.labelTarget
+    && /Task|SubProcess|CallActivity|Gateway$|StartEvent|IntermediateCatchEvent|IntermediateThrowEvent/.test(String(e.type))
+    && !(Array.isArray(e.outgoing) ? e.outgoing : []).some((c) => String(c?.type) === 'bpmn:SequenceFlow')
+    // Sem entrada também já está em "Sem nenhuma ligação": aqui é a ponta que PAROU no meio.
+    && (Array.isArray(e.incoming) ? e.incoming : []).length > 0);
+  if (semSaida.length) {
+    partes.push(`Ainda sem saída (cada um liga no passo seguinte, a não ser que seja o fim): ${semSaida.slice(0, 5).map(marca).join(', ')}${semSaida.length > 5 ? ` e mais ${semSaida.length - 5}` : ''}.`);
+  }
+
   const selecionados = (() => {
     try {
       // ⚠ Com recuo para `selecionado()`: camada de acesso sem o verbo novo (e todo dublê de

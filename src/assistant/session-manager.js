@@ -166,6 +166,12 @@ export function createAssistantSession({ credentials, onUpdate, deps = {} } = {}
    */
   let meiaDuplex = false;
   let interrupcoesSeguidas = 0;
+  /**
+   * Quando o aluno mandou TEXTO pela última vez. Interrupção logo depois dela é o texto cortando a
+   * fala (o barge-in por escrito), não eco: a corrida do juiz de 2026-12-04 mostrou três cortes por
+   * texto virando o aviso "som voltando pelo microfone" e a meia-duplex numa sessão só digitada.
+   */
+  let textoEnviadoEm = 0;
   let relogioDeSom = null;
   let turnSeq = 0;
   /**
@@ -1634,6 +1640,11 @@ export function createAssistantSession({ credentials, onUpdate, deps = {} } = {}
         // Interrupção é EVENTO DE PROTOCOLO, não recado para o aluno: descarta o que estava na
         // fila e segue. Quando é o aluno falando por cima, isso É o barge-in funcionando.
         speaker?.flush();
+        if (Date.now() - textoEnviadoEm < 3000) {
+          interrupcoesSeguidas = 0;
+          diag.ws('interrompido-por-texto', 'o aluno escreveu por cima: nao e eco');
+          return;
+        }
         interrupcoesSeguidas++;
         diag.ws('interrompido-seguidas', String(interrupcoesSeguidas));
         if (interrupcoesSeguidas >= 3 && !meiaDuplex) {
@@ -1897,6 +1908,7 @@ export function createAssistantSession({ credentials, onUpdate, deps = {} } = {}
       zerarFontes();
       zerarConstrucao();
       alunoFalou();
+      textoEnviadoEm = Date.now();
       const daSessao = session.ask(q, delta);
       const n = (daSessao === undefined || daSessao === null) ? ++turnSeq : turnoLocal(daSessao);
       push({ role: 'user', text: q, via: 'texto', turn: n });
@@ -2199,6 +2211,7 @@ export function createAssistantSession({ credentials, onUpdate, deps = {} } = {}
       voltarAFalar('escolha no chat');
       zerarFontes();
       const delta = calcularDelta();
+      textoEnviadoEm = Date.now();
       const daSessao = session.ask(`(escolhido no chat) ${rotulo}`, delta);
       const n = (daSessao === undefined || daSessao === null) ? ++turnSeq : turnoLocal(daSessao);
       push({ role: 'user', text: rotulo, via: 'escolha', turn: n });

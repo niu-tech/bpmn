@@ -989,6 +989,22 @@ await (async () => {
     forgetSecrets();
   });
 
+  await testAsync('texto escrito por cima da fala NAO vira aviso de eco (juiz de 2026-12-04)', async () => {
+    const { session, live } = montar();
+    await session.connect('voz');
+    live.ultima.pronta();
+    const eco = () => session.messages.filter((m) => /cortado sem parar/i.test(m.text ?? '')).length;
+    for (let i = 0; i < 3; i++) { session.ask(`pergunta ${i}`); live.ultima.interrompe(); }
+    assert.equal(eco(), 0, 'tres cortes por texto viraram aviso de eco');
+    // E o laço de eco de verdade (cortes sem ninguém escrever) continua sendo pego.
+    const outro = montar();
+    await outro.session.connect('voz');
+    outro.live.ultima.pronta();
+    for (let i = 0; i < 3; i++) outro.live.ultima.interrompe();
+    assert.equal(outro.session.messages.filter((m) => /cortado sem parar/i.test(m.text ?? '')).length, 1);
+    forgetSecrets();
+  });
+
   console.log('\n▶ mensagens ao aluno');
 
   test('erro vira frase em portugues, nao codigo cru', () => {
