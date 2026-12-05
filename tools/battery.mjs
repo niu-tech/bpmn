@@ -1819,6 +1819,112 @@ CENARIOS.push({
   ],
 });
 
+// A seta que passa POR DENTRO do destino e volta pela borda de tras, como ficou na corrida 33.
+const XML_ATRAVESSA_DESTINO = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"',
+  ' xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"',
+  ' xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"',
+  ' xmlns:di="http://www.omg.org/spec/DD/20100524/DI"',
+  ' id="Defs_atr" targetNamespace="http://bpmn.io/schema/bpmn">',
+  '  <bpmn:process id="Process_atr" isExecutable="false">',
+  '    <bpmn:task id="Retomar" name="Retomar spec aberta"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:task id="Implementar" name="Implementar"><bpmn:incoming>F1</bpmn:incoming></bpmn:task>',
+  '    <bpmn:sequenceFlow id="F1" sourceRef="Retomar" targetRef="Implementar" />',
+  '  </bpmn:process>',
+  '  <bpmndi:BPMNDiagram id="Diag_atr">',
+  '    <bpmndi:BPMNPlane id="Plane_atr" bpmnElement="Process_atr">',
+  '      <bpmndi:BPMNShape id="Retomar_di" bpmnElement="Retomar"><dc:Bounds x="330" y="290" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Implementar_di" bpmnElement="Implementar"><dc:Bounds x="510" y="290" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="430" y="330" /><di:waypoint x="680" y="330" /><di:waypoint x="510" y="330" /></bpmndi:BPMNEdge>',
+  '    </bpmndi:BPMNPlane>',
+  '  </bpmndi:BPMNDiagram>',
+  '</bpmn:definitions>',
+].join('\n');
+
+CENARIOS.push({
+  nome: 'a seta que atravessa o destino e volta pela borda de tras e refeita (corrida 33)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_ATRAVESSA_DESTINO)}], 'atravessa.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Implementar'); i++) await new Promise((r) => setTimeout(r, 250));
+     await new Promise((res) => setTimeout(res, 300));
+     // O traco desenhado: o comprimento do caminho da seta na tela, contra a distancia entre as caixas.
+     const comprimento = () => { const p = document.querySelector('g.djs-connection[data-element-id="F1"] .djs-visual > path'); return p ? Math.round(p.getTotalLength()) : null; };
+     const antes = comprimento();
+     const r = await F('criar_elemento', { tipo: 'Task', nome: 'Outro passo' });
+     await new Promise((res) => setTimeout(res, 300));
+     const depois = comprimento();
+     // 80 px entre as caixas: reta. A rota velha tinha 250 + 170.
+     return { ok: r && r.ok === true && antes > 300 && depois != null && depois <= 100, antes, depois };`,
+  ],
+});
+
+// A pergunta com Sim para cima, Nao para baixo e a tarefa seguinte a 75 px: o bpmn-js leva o nome
+// para a direita, o unico lado sem seta, e ele fica por cima da tarefa (corrida 33 de 05/12).
+const XML_NOME_NA_TAREFA = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"',
+  ' xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"',
+  ' xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"',
+  ' xmlns:di="http://www.omg.org/spec/DD/20100524/DI"',
+  ' id="Defs_nome" targetNamespace="http://bpmn.io/schema/bpmn">',
+  '  <bpmn:process id="Process_nome" isExecutable="false">',
+  '    <bpmn:task id="Conferir" name="Conferir"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:exclusiveGateway id="Gw" name="E uma mudanca nova?"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing><bpmn:outgoing>F3</bpmn:outgoing></bpmn:exclusiveGateway>',
+  '    <bpmn:task id="Abrir" name="Abrir OpenSpec no repositorio"><bpmn:incoming>F2</bpmn:incoming></bpmn:task>',
+  '    <bpmn:task id="Retomar" name="Retomar spec aberta"><bpmn:incoming>F3</bpmn:incoming></bpmn:task>',
+  '    <bpmn:sequenceFlow id="F1" sourceRef="Conferir" targetRef="Gw" />',
+  '    <bpmn:sequenceFlow id="F2" name="Sim" sourceRef="Gw" targetRef="Abrir" />',
+  '    <bpmn:sequenceFlow id="F3" name="Nao" sourceRef="Gw" targetRef="Retomar" />',
+  '  </bpmn:process>',
+  '  <bpmndi:BPMNDiagram id="Diag_nome">',
+  '    <bpmndi:BPMNPlane id="Plane_nome" bpmnElement="Process_nome">',
+  '      <bpmndi:BPMNShape id="Conferir_di" bpmnElement="Conferir"><dc:Bounds x="420" y="280" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Gw_di" bpmnElement="Gw" isMarkerVisible="true"><dc:Bounds x="585" y="295" width="50" height="50" />',
+  '        <bpmndi:BPMNLabel><dc:Bounds x="645" y="306" width="81" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Abrir_di" bpmnElement="Abrir"><dc:Bounds x="710" y="280" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Retomar_di" bpmnElement="Retomar"><dc:Bounds x="710" y="400" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="520" y="320" /><di:waypoint x="585" y="320" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="610" y="295" /><di:waypoint x="610" y="250" /><di:waypoint x="760" y="250" /><di:waypoint x="760" y="280" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="610" y="345" /><di:waypoint x="610" y="440" /><di:waypoint x="710" y="440" /></bpmndi:BPMNEdge>',
+  '    </bpmndi:BPMNPlane>',
+  '  </bpmndi:BPMNDiagram>',
+  '</bpmn:definitions>',
+].join('\n');
+
+CENARIOS.push({
+  nome: 'o nome da decisao sai de cima da tarefa vizinha (corrida 33)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `${MEDIR_SOBREPOSICAO}
+     const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_NOME_NA_TAREFA)}], 'nome.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Gw'); i++) await new Promise((r) => setTimeout(r, 250));
+     await new Promise((res) => setTimeout(res, 300));
+     const texto = () => { const t = document.querySelector('g.djs-shape[data-element-id="Gw_label"] text'); const r = t?.getBoundingClientRect(); return r && { x: r.left, y: r.top, w: r.width, h: r.height }; };
+     const toca = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+     const sobre = () => ['Conferir', 'Abrir', 'Retomar'].filter((id) => toca(texto(), window.__caixa(id)));
+     // O portao ve o defeito antes: sem isto, "em cima de nada" depois nao provaria nada.
+     const antes = sobre();
+     const r = await F('renomear', { id: 'Gw', nome: 'É uma mudança nova?' });
+     await new Promise((res) => setTimeout(res, 300));
+     const depois = sobre();
+     return { ok: r && r.ok === true && antes.includes('Abrir') && depois.length === 0, antes, depois, texto: texto() };`,
+  ],
+});
+
 /**
  * O QUE O TUTOR DESENHA SE VE, e o que se baixa tem a cara da tela (2026-12-04).
  *

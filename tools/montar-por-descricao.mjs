@@ -116,7 +116,9 @@ const TURNO = (texto, quadros = null) => `
     const todos = window.__bpmnAssist.eventos.slice(antesTodos).map((e) => e.key);
     const fechou = todos.lastIndexOf('state.turno-fechado') > Math.max(todos.lastIndexOf('tool.executando'), todos.lastIndexOf('tool.concluida'));
     if (fechou && calmo >= 10) { motivo = 'turno fechado'; break; }
-    if (calmo >= 100) { motivo = '40 s de silencio sem fecho'; break; }
+    // 60 s, e nao 40: o app reabre a sessao calada aos 45 s e refaz a pergunta. Desistir antes disso
+    // mandava o turno seguinte por cima da reabertura (chamados 5 e 6 de 05/12).
+    if (calmo >= 150) { motivo = '60 s de silencio sem fecho'; break; }
   }
   // E a FALA terminar de tocar: o turno fecha no servidor com segundos de audio ainda na fila, e
   // o texto seguinte cortava o tutor no meio (3 ws.interrupted na corrida de 2026-12-04).
@@ -315,10 +317,12 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
     else vistas.set(k, f.nome);
   }
   // Por palavras, sem acento; e "open spec" e' "OpenSpec" (a voz separa o que se escreve junto).
-  const achar = (trecho) => nos.find((x) => {
+  const casa = (x, trecho) => {
+    if (!x) return false;
     const tem = new Set(palavras(x.nome));
     return palavras(trecho).every((p) => tem.has(p)) || palavras(x.nome).join('').includes(palavras(trecho).join(''));
-  });
+  };
+  const achar = (trecho) => nos.find((x) => casa(x, trecho));
   // Quem faz o que: a tarefa cujo nome casa com o trecho tem de estar na raia dita.
   for (const [raia, trechos] of Object.entries(esperado.raiaDe ?? {})) for (const trecho of trechos) {
     // Por PALAVRAS, sem acento: "Abrir OpenSpec" e' "Abrir a OpenSpec no repositorio". O trecho
@@ -343,7 +347,9 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
   // "Nao" seguia de "Ajustar" para "Revisar": toda seta existia e toda ordem fechava, e o processo
   // dizia o contrario da fala. `resposta`: { "<pergunta>": { "<rotulo>": "<primeiro passo>" } }.
   for (const [pergunta, respostas] of Object.entries(esperado.resposta ?? {})) {
-    const g = achar(pergunta);
+    // A PERGUNTA e' quem tem as respostas: na corrida 33 a juncao "Avaliar se e' mudanca nova" vinha
+    // antes de "E' uma mudanca nova?" e o juiz cobrava o Sim/Nao dela.
+    const g = nos.find((x) => casa(x, pergunta) && seq.some((y) => y.de === x.id && y.nome)) ?? achar(pergunta);
     if (!g) { defeitos.push({ tipo: 'esperado', onde: `"${pergunta}"`, porque: 'nenhum elemento com esse nome' }); continue; }
     for (const [rotulo, trecho] of Object.entries(respostas)) {
       const s = seq.find((x) => x.de === g.id && palavras(x.nome ?? '').join(' ') === palavras(rotulo).join(' '));
@@ -351,7 +357,8 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
       // A juncao nao e' passo: segue por ela ate' o primeiro que e'.
       let id = s.para; const vistos = new Set();
       for (let sai; !vistos.has(id) && /Gateway/.test(porId[id]?.tipo ?? '') && (sai = seq.filter((x) => x.de === id)).length === 1; id = sai[0].para) vistos.add(id);
-      if (achar(trecho)?.id !== id) defeitos.push({ tipo: 'resposta', onde: `${nome(g.id)} -> "${rotulo}"`, porque: `leva a ${nome(id)}, e a fala diz "${trecho}"` });
+      // O destino vale pelo nome DELE: com dois passos que casam o trecho, o primeiro nao e' o certo.
+      if (!casa(porId[id], trecho)) defeitos.push({ tipo: 'resposta', onde: `${nome(g.id)} -> "${rotulo}"`, porque: `leva a ${nome(id)}, e a fala diz "${trecho}"` });
     }
   }
   // Seta por cima de seta: 6 pontos colados (~36 px) ja' escondem uma das duas.
@@ -567,6 +574,9 @@ function autoteste() {
   ok(tiposCom(limpo, resposta) === '', `respostas certas acusou: ${tiposCom(limpo, resposta)}`);
   const trocadas = structuredClone(limpo); trocadas.setas[2].nome = 'Não'; trocadas.setas[3].nome = 'Sim';
   ok(tiposCom(trocadas, resposta) === 'resposta', `respostas trocadas acusou: ${tiposCom(trocadas, resposta)}`);
+  // Um passo ANTES que tambem casa "Ok" e "Fim" nao vira a pergunta nem o destino (corrida 33).
+  const xara = structuredClone(limpo); xara.formas[1].nome = 'Ver se o Fim esta Ok';
+  ok(tiposCom(xara, resposta) === '', `xara antes da decisao acusou: ${tiposCom(xara, resposta)}`);
   console.log('autoteste ok: o juiz ve gateway sem resposta, enchimento, ponta solta e seta atravessando.');
 }
 
