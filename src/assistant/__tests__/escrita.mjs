@@ -1793,6 +1793,21 @@ testAsync('D3: caminho vazio com para so liga; todos vazios abrem a juncao pela 
     acesso.elementos().slice(0, n).filter((e) => !e.waypoints && !e.labelTarget).length);
 });
 
+testAsync('ramificar com nome E para cria o passo e o liga ao destino (chamado 11 de 05/12)', async () => {
+  const { exec, acesso } = comInicio();
+  const triagem = (await exec.criar_elemento({ tipo: 'Task', nome: 'Fazer triagem', depoisDe: 'StartEvent_1' })).criado.id;
+  const gw = (await exec.criar_elemento({ tipo: 'ExclusiveGateway', nome: 'Faltam informacoes?', depoisDe: triagem })).criado.id;
+  const r = await exec.ramificar({ decisao: gw, rotulo: 'Sim', tipo: 'Task', nome: 'Mandar perguntas', para: 'Fazer triagem' });
+  assert.equal(r.criado?.nome, 'Mandar perguntas', 'o passo novo sumiu');
+  assert.equal(saidaRotulada(acesso, gw, 'Sim')?.target?.id, r.criado.id);
+  assert.equal(acesso.entradasESaidas(r.criado.id).saidas[0]?.target?.id, triagem);
+  assert.equal(r.depoisVaiPara.id, triagem);
+  // O mesmo nome nos dois, e o passo ainda nao existe: um passo so, novo.
+  const s = await exec.ramificar({ decisao: gw, rotulo: 'Nao', tipo: 'Task', nome: 'Revisar resultado', para: 'Revisar resultado' });
+  assert.equal(s.criado?.nome, 'Revisar resultado');
+  assert.equal(tarefas(acesso).filter((x) => x === 'Revisar resultado').length, 1);
+});
+
 testAsync('D3: "se sim, segue direto" dito antes do proximo passo fica ABERTO e liga nele', async () => {
   const { exec, acesso } = comInicio();
   const d1 = await exec.criar_decisao({

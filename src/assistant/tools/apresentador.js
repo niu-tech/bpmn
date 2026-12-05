@@ -166,11 +166,14 @@ const COMO_MOSTRAR = {
   },
 
   ramificar: (e, r) => {
-    if (!r || r.ok === false || !r.criado) return 'tentei abrir um caminho';
-    const alvo = r.criado.nome ? QUOTE + r.criado.nome + QUOTE : r.criado.id;
+    // O caminho para um passo que j\u00e1 existe n\u00e3o cria nada, e \u00e9 um caminho aberto do mesmo jeito.
+    const fim = r?.criado ?? r?.ligou;
+    if (!r || r.ok === false || !fim) return 'tentei abrir um caminho';
+    const dito = (x) => (x.nome ? QUOTE + x.nome + QUOTE : x.id);
     const quantos = r.caminhosDaDecisao;
     // A linha diz o CAMINHO, nunca o id da liga\u00e7\u00e3o: o aluno l\u00ea "Sim", n\u00e3o Flow_0x9a1.
-    const base = `abri o caminho ${QUOTE}${r.caminho?.rotulo ?? '?'}${QUOTE} para ${alvo}`;
+    const volta = r.depoisVaiPara ? `, que segue para ${dito(r.depoisVaiPara)}` : '';
+    const base = `abri o caminho ${QUOTE}${r.caminho?.rotulo ?? '?'}${QUOTE} para ${dito(fim)}${volta}`;
     // "1 de 2 caminhos" \u00e9 o fato que faz o aluno perceber que falta o outro lado da decis\u00e3o.
     return quantos ? `${base} \u2014 ${plural(quantos, 'caminho', 'caminhos')} nesta decis\u00e3o` : base;
   },

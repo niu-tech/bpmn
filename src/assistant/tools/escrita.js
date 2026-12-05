@@ -1374,6 +1374,19 @@ export function criarExecutoresDeEscrita({
        * "Não" saindo do losango. A volta é de "Ajustar", não da decisão. Pedir o mesmo destino de novo
        * continua valendo (é a seta que já existe).
        */
+      /**
+       * NOME E PARA JUNTOS: "se faltar, manda as perguntas e volta para a triagem" veio como
+       * `ramificar(Sim, nome: Mandar perguntas, para: Fazer triagem)`, e o passo novo sumia: a seta ia
+       * direto para a triagem (chamado 11 de 05/12). Com os dois, o caminho cria o passo, e o passo
+       * segue para `para`. O mesmo nome nos dois é um passo só: o que já existe, ou um novo.
+       */
+      let volta = null;
+      if (typeof nome === 'string' && nome.trim() && typeof para === 'string' && para.trim()) {
+        if (chave(nome) !== chave(para)) { volta = exigirElemento(para.trim(), 'para'); para = ''; } else {
+          try { exigirElemento(para.trim(), 'para'); } catch { para = ''; }
+        }
+      }
+
       const jaVai = acesso.entradasESaidas(alvo.id).saidas
         .find((f) => String(f.type) === 'bpmn:SequenceFlow' && chave(nomeDe(f)) === chave(marca));
       const pedido = typeof para === 'string' && para.trim() ? exigirElemento(para.trim(), 'para') : null;
@@ -1447,10 +1460,18 @@ export function criarExecutoresDeEscrita({
       if (nomeDe(acesso.porId(noDesenho.id)) !== marca) {
         throw nomeado(ERROS_ESCRITA.NAO_MUDOU, `o caminho ficou sem o rótulo "${marca}"`);
       }
+      if (volta) {
+        try {
+          setaEntre(confirmado, volta) ?? acesso.ligar({ de: confirmado, para: volta });
+        } catch (err) {
+          throw nomeado(ERROS_ESCRITA.CONEXAO_INVALIDA, err?.message ?? `${confirmado.id} -> ${volta.id}`);
+        }
+      }
 
       const quantos = acesso.caminhosDe?.(alvo.id) ?? null;
       return {
         criado: resumir(confirmado),
+        ...(volta ? { depoisVaiPara: resumir(volta) } : {}),
         decisao: resumir(alvo),
         caminho: { id: noDesenho.id, rotulo: marca },
         // Quantos caminhos a decisão tem AGORA, e quantos têm rótulo: é por aqui que o modelo

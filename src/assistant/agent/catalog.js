@@ -371,14 +371,16 @@ export const FERRAMENTAS = Object.freeze([
         + 'quantos caminhos a decis\u00e3o tem agora e quantos t\u00eam r\u00f3tulo: decis\u00e3o com um caminho s\u00f3 '
         + 'est\u00e1 pela metade. S\u00f3 funciona em gateway; para uma segunda sa\u00edda em outro elemento, use '
         + 'criar_elemento com comoRamo. Caminho que vai a um passo que JÁ EXISTE ("se sim, segue '
-        + 'para X"; "se não, volta para X"): passe para, sem tipo, e nada é criado.',
+        + 'para X"; "se não, volta para X"): passe para, sem tipo, e nada é criado. Passo NOVO que '
+        + 'depois segue para um que já existe ("se faltar, manda as perguntas e volta para a triagem"): '
+        + 'passe nome e para, e o passo nasce no caminho já ligado a para.',
       parameters: {
         type: 'object',
         properties: {
           decisao: { type: 'string', description: 'Id do gateway de onde o caminho sai.' },
           para: {
             type: 'string',
-            description: 'Id ou nome de um elemento que já existe: o caminho só liga a ele, sem criar nada.',
+            description: 'Id ou nome de um elemento que já existe. Sem nome: o caminho só liga a ele, sem criar nada. Com nome: o passo novo segue para ele.',
           },
           tipo: {
             type: 'string',
