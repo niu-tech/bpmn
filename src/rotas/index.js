@@ -113,9 +113,21 @@ export function RefazQuemAtravessa(eventBus, modeling, elementRegistry) {
 export function ArrumaSetas(eventBus, modeling, elementRegistry) {
   CommandInterceptor.call(this, eventBus);
   let arrumando = false;
+  /**
+   * ⚠ SÓ NO FIM DO COMANDO DE FORA. Rodando depois de cada `shape.move` de dentro, ele via o desenho
+   * pela metade: a raia que cresce desce o losango e, só depois, o nome dele. A seta refeita no meio
+   * punha o nome junto do losango já descido, e o nome descia mais 40 px por cima da borda da raia
+   * (corrida 35 de 05/12). Quem mexe, em qualquer nível, marca; o gancho genérico do comando de fora
+   * (nível 1, e ele vem depois do específico) arruma uma vez.
+   */
+  let nivel = 0;
+  let mexeu = false;
+  this.preExecute(4000, () => { nivel++; });
   this.postExecuted(['shape.create', 'elements.create', 'connection.create', 'elements.move', 'shape.move',
-    'lane.resize', 'lane.add', 'shape.resize', 'spaceTool', 'connection.reconnect', 'shape.replace', 'elements.delete'], 100, () => {
-    if (arrumando) return;
+    'lane.resize', 'lane.add', 'shape.resize', 'spaceTool', 'connection.reconnect', 'shape.replace', 'elements.delete'], 100, () => { mexeu = true; });
+  this.postExecuted(100, () => {
+    if (nivel !== 1 || !mexeu || arrumando) return;
+    mexeu = false;
     arrumando = true;
     // A PONTA SOLTA também: a raia de cima cresceu, as formas desceram 20 px e a seta ficou saindo
     // do ar acima de "Projeto já está na base?" (corrida 18 de 04/12). O custo não vê a ponta.
@@ -131,6 +143,8 @@ export function ArrumaSetas(eventBus, modeling, elementRegistry) {
       arrumando = false;
     }
   });
+  this.postExecuted(1, () => { nivel = Math.max(0, nivel - 1); });
+  eventBus.on('commandStack.changed', () => { nivel = 0; mexeu = false; });
 }
 inherits(ArrumaSetas, CommandInterceptor);
 ArrumaSetas.$inject = ['eventBus', 'modeling', 'elementRegistry'];
