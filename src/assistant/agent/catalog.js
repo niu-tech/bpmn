@@ -15,7 +15,7 @@
 
 import { CATEGORIAS } from './memory.js';
 import {
-  CORES_DESTAQUE, DIRECOES_MOVER, EIXOS_ALINHAR, TETO_DE_CAMINHOS, TIPOS_CRIAVEIS,
+  CORES_DESTAQUE, DIRECOES_MOVER, EIXOS_ALINHAR, GATILHOS, TETO_DE_CAMINHOS, TIPOS_CRIAVEIS,
 } from '../tools/escrita.js';
 
 /**
@@ -23,13 +23,28 @@ import {
  * presente da fala ("a pessoa implementa" → "Implementa as tarefas") em todas as 14 tarefas.
  */
 const NOME_DO_PASSO = 'O rótulo que aparece no desenho. Tarefa: verbo no infinitivo + objeto ("Implementar as '
-  + 'tarefas da spec"), mesmo quando o aluno fala no presente ("a pessoa implementa as tarefas").';
+  + 'tarefas da spec"), mesmo quando o aluno fala no presente ("a pessoa implementa as tarefas"). Evento: o '
+  + 'estado alcançado ("Pedido recebido", "Mudança documentada").';
+
+/**
+ * 7.3: o TIPO de tarefa pela frase, calado. Nas corridas 20 a 22 de 04/12 a mesma descrição saiu
+ * toda como `Task` numa e misturada nas outras ("Registrar andamento", "sem ninguém pedir", foi
+ * usuário numa e serviço na outra).
+ */
+const TIPO_DO_PASSO = 'Tipo BPMN, sem o prefixo bpmn:. Tarefa pela frase: ServiceTask quando um sistema ou '
+  + 'agente faz sozinho ("sem ninguém pedir", "automaticamente"); UserTask quando uma pessoa faz num sistema; '
+  + 'ManualTask quando é à mão, sem sistema; ReceiveTask quando espera algo chegar (resposta, entrega); Task '
+  + 'quando a frase não diz.';
 
 /**
  * A raia de um passo (D2 de `draw-the-process-as-it-was-described`). Uma declaração só, usada nas
  * quatro ferramentas de criação: o juiz da descrição livre contou 11 tarefas na raia de outra
  * pessoa porque o passo encadeado não tinha como dizer onde ficava.
  */
+// A resposta escrita na seta, CURTA: "Tem no estoque" cobriu a tarefa ao lado (descrição pobre, 05/12).
+const RESPOSTA_NA_SETA = 'A resposta que leva por este caminho, escrita na seta e CURTA: "Sim" e "Não" quando a '
+  + 'pergunta é de sim ou não; senão, até duas palavras ("Aprovado", "Acima de mil"). Frase longa cobre a tarefa ao lado.';
+
 const RAIA_DO_PASSO = Object.freeze({
   type: 'string',
   description:
@@ -41,7 +56,7 @@ const RAIA_DO_PASSO = Object.freeze({
 const PASSO_DA_DECISAO = Object.freeze({
   type: 'object',
   properties: {
-    tipo: { type: 'string', enum: [...TIPOS_CRIAVEIS], description: 'Tipo BPMN do passo, sem o prefixo bpmn:.' },
+    tipo: { type: 'string', enum: [...TIPOS_CRIAVEIS], description: TIPO_DO_PASSO },
     nome: { type: 'string', description: NOME_DO_PASSO },
     raia: RAIA_DO_PASSO,
   },
@@ -209,14 +224,17 @@ export const FERRAMENTAS = Object.freeze([
         + 'repita com dentroDe. Para pôr o elemento NO MEIO de uma sequência que já existe, use '
         + 'entre com os dois ids: depoisDe num elemento que já tem sucessor cria um RAMO '
         + 'paralelo, desenhado abaixo da linha, e o resultado avisa isso em avisoDeRamo. '
-        + 'O resultado diz o id criado e se a ligação foi feita.',
+        + 'O resultado diz o id criado e se a ligação foi feita. Evento com gatilho ("toda segunda", '
+        + '"quando a mensagem chegar") leva gatilho; o prazo de uma tarefa ("se não chegar em 3 dias") é '
+        + 'BoundaryEvent com naBordaDe. Base ou sistema que vários passos leem e gravam é DataStoreReference, '
+        + 'solto, ligado aos passos com conectar.',
       parameters: {
         type: 'object',
         properties: {
           tipo: {
             type: 'string',
             enum: [...TIPOS_CRIAVEIS],
-            description: 'Tipo BPMN do elemento, sem o prefixo bpmn:.',
+            description: TIPO_DO_PASSO,
           },
           nome: { type: 'string', description: NOME_DO_PASSO },
           raia: RAIA_DO_PASSO,
@@ -245,6 +263,19 @@ export const FERRAMENTAS = Object.freeze([
            * medido na sessão do dono em 2026-11-17. Sem ele, pedir uma segunda saída cai em
            * `depoisDe`, que ENCADEIA, e o modelo não tinha como abrir caminho nenhum.
            */
+          gatilho: {
+            type: 'string',
+            enum: Object.keys(GATILHOS),
+            description: 'Só para evento: o que o dispara. tempo (hora, prazo), mensagem (algo chega ou sai), sinal, erro.',
+          },
+          naBordaDe: {
+            type: 'string',
+            description: 'Id da tarefa em cuja borda nasce um BoundaryEvent: o prazo ("se não chegar em 3 dias") ou o lembrete dela.',
+          },
+          interrompe: {
+            type: 'boolean',
+            description: 'Só com naBordaDe. false = o evento não cancela a tarefa (o lembrete que não para o trabalho). O padrão é true.',
+          },
           comoRamo: {
             type: 'boolean',
             description:
@@ -297,7 +328,7 @@ export const FERRAMENTAS = Object.freeze([
                 tipo: {
                   type: 'string',
                   enum: [...TIPOS_CRIAVEIS],
-                  description: 'Tipo BPMN do passo, sem o prefixo bpmn:.',
+                  description: TIPO_DO_PASSO,
                 },
                 nome: { type: 'string', description: NOME_DO_PASSO },
                 raia: RAIA_DO_PASSO,
@@ -358,7 +389,7 @@ export const FERRAMENTAS = Object.freeze([
           raia: RAIA_DO_PASSO,
           rotulo: {
             type: 'string',
-            description: 'O r\u00f3tulo da SETA \u2014 a resposta que leva por este caminho.',
+            description: RESPOSTA_NA_SETA,
           },
         },
         required: ['decisao', 'rotulo'],
@@ -428,7 +459,7 @@ export const FERRAMENTAS = Object.freeze([
               properties: {
                 rotulo: {
                   type: 'string',
-                  description: 'A resposta que leva por este caminho — vai escrita na seta.',
+                  description: RESPOSTA_NA_SETA,
                 },
                 passos: {
                   type: 'array',
@@ -483,6 +514,29 @@ export const FERRAMENTAS = Object.freeze([
         properties: {
           nome: { type: 'string', description: 'O nome de quem o pool representa.' },
         },
+      },
+    },
+  },
+
+  {
+    nome: 'ordenar_raias',
+    escreve: true,
+    declaracao: {
+      name: 'ordenar_raias',
+      description:
+        'Muda a ordem das raias de um pool, de cima para baixo, levando junto o que está em cada uma; '
+        + 'as setas se refazem. Use quando o aluno aceitar a ordem sugerida (o resultado de quem cria '
+        + 'traz a sugestão com a chamada pronta) ou pedir outra ordem.',
+      parameters: {
+        type: 'object',
+        properties: {
+          ordem: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Todas as raias do pool, nome ou id, cada uma uma vez, de cima para baixo.',
+          },
+        },
+        required: ['ordem'],
       },
     },
   },

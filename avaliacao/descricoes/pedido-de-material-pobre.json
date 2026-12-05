@@ -1,0 +1,19 @@
+{
+  "nome": "pedido-de-material-pobre",
+  "sobre": "A prova 7.7: uma descrição POBRE, como fala quem não conhece BPMN. Sem papéis, sem a decisão dita como pergunta, sem nome de início nem de fim, e com uma espera sem prazo. O tutor completa calado o que é forma (nomes, tipo de tarefa, a junção) e sugere, uma vez e no fim, o que muda o significado (o prazo da espera).",
+  "turnos": [
+    "Quero desenhar como a gente faz uma compra de material aqui. Chega um pedido, alguém olha se tem no estoque. Tendo, separa e entrega. Não tendo, faz o pedido pro fornecedor e espera chegar, aí separa e entrega também. No fim registra a saída do material."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "fins": 1,
+    "decisoes": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 7,
+    "alcanca": [
+      ["fornecedor", "Separar"],
+      ["Separar", "Registrar"]
+    ],
+    "sugere": ["prazo|quanto tempo|demor"]
+  }
+}

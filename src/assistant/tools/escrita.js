@@ -127,8 +127,18 @@ export const TIPOS_CRIAVEIS = Object.freeze([
   'Task', 'UserTask', 'ServiceTask', 'ManualTask', 'ScriptTask', 'SendTask', 'ReceiveTask',
   'StartEvent', 'EndEvent', 'IntermediateThrowEvent', 'IntermediateCatchEvent',
   'ExclusiveGateway', 'ParallelGateway', 'InclusiveGateway', 'EventBasedGateway',
-  'SubProcess', 'DataObjectReference', 'DataStoreReference',
+  'SubProcess', 'DataObjectReference', 'DataStoreReference', 'BoundaryEvent',
 ]);
+
+/**
+ * O GATILHO de um evento (7.5): "toda segunda às 9h" é início de tempo, "quando o pagamento
+ * chegar" é de mensagem, "se não responder em 3 dias" é borda de tempo. Sem isto, o "tem prazo?"
+ * que o tutor sugere não tinha como ser desenhado.
+ */
+export const GATILHOS = Object.freeze({
+  tempo: 'bpmn:TimerEventDefinition', mensagem: 'bpmn:MessageEventDefinition',
+  sinal: 'bpmn:SignalEventDefinition', erro: 'bpmn:ErrorEventDefinition',
+});
 
 function tipoCurto(type) {
   const t = String(type ?? 'desconhecido');
@@ -174,6 +184,14 @@ function resolverTipo(tipo) {
   const achado = TIPOS_CRIAVEIS.find((t) => t.toLowerCase() === curto.toLowerCase());
   if (!achado) throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, `${tipo} (use um de: ${TIPOS_CRIAVEIS.join(', ')})`);
   return `bpmn:${achado}`;
+}
+
+function resolverGatilho(gatilho, tipoBpmn) {
+  if (gatilho == null || gatilho === '') return null;
+  const def = GATILHOS[String(gatilho).trim().toLowerCase()];
+  if (!def) throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, `gatilho ${gatilho} (use um de: ${Object.keys(GATILHOS).join(', ')})`);
+  if (!/Event$/.test(tipoBpmn)) throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, `gatilho é de evento, e ${tipoCurto(tipoBpmn)} não é evento`);
+  return def;
 }
 
 /**
@@ -299,6 +317,17 @@ export function criarExecutoresDeEscrita({
       + `renomear(id: "${nova.id}", nome: a resposta que o aluno disse)`;
   };
   /**
+   * 7.3: INÍCIO E FIM COM NOME DE ESTADO, calado. O diagrama em branco já traz o início sem nome, e
+   * ele ficou sem nome em todas as corridas de 04/12: o leitor não sabe o que dispara o processo.
+   * Dito no resultado de quem cria, com a chamada pronta, até alguém dar o nome.
+   */
+  const eventoSemNome = () => {
+    const sem = acesso.elementos().filter((e) => e && !e.labelTarget && /^bpmn:(Start|End)Event$/.test(String(e.type)) && !nomeDe(e));
+    if (!sem.length) return null;
+    return sem.map((e) => `${/Start/.test(String(e.type)) ? 'o início' : 'o fim'} [${e.id}] está sem nome: sem perguntar, `
+      + `renomear(id: "${e.id}", nome: o estado, objeto + particípio, com as palavras do aluno, como "Pedido recebido")`).join(' · ');
+  };
+  /**
    * A VOLTA QUE PULA O PROCESSO: "ajusta e volta para a revisão" ligado no PRIMEIRO passo (corridas
    * 7 e 9 de 04/12, as duas sem o "Ajustar"). Volta é seta para quem já vem antes; até 3 passos
    * é o laço de sempre (refazer, revisar). Mais que isso vai dito, para o modelo conferir.
@@ -404,7 +433,7 @@ export function criarExecutoresDeEscrita({
    * estourava dentro do bpmn-js e deixava a forma desenhada com o XML quebrado — três vezes,
    * porque o agente tentou de novo. Fantasma na tela é pior que recusa com nome.
    */
-  const criarSemAncora = (tipoBpmn, dentro, nome = '') => {
+  const criarSemAncora = (tipoBpmn, dentro, nome = '', gatilho = null) => {
     if (!dentro) {
       const lugares = acesso.lugaresParaCriar(tipoBpmn);
       if (!lugares.length) {
@@ -422,8 +451,88 @@ export function criarExecutoresDeEscrita({
         );
       }
     }
-    return acesso.criarSolto({ tipo: tipoBpmn, dentro, nome });
+    return acesso.criarSolto({ tipo: tipoBpmn, dentro, nome, gatilho });
   };
+
+  /** 7.5: o evento de borda nasce na tarefa dita; o caminho dele sai com `depoisDe`. */
+  const naBorda = ({ naBordaDe, def, nome, interrompe }) => {
+    if (!naBordaDe) throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, 'evento de borda vai na borda de uma tarefa: diga qual com naBordaDe');
+    const hospede = exigirElemento(naBordaDe, 'naBordaDe');
+    if (!/Task|SubProcess|CallActivity/.test(String(hospede.type))) {
+      throw nomeado(ERROS_ESCRITA.SEM_LUGAR, `${hospede.id} não é tarefa nem subprocesso: evento de borda só vai na borda de uma atividade`);
+    }
+    const antes = contarComandos();
+    const criado = acesso.criarNaBorda({ hospede, gatilho: def ?? GATILHOS.tempo, nome: typeof nome === 'string' ? nome.trim() : '', interrompe: interrompe !== false });
+    const confirmado = acesso.porId(criado?.id);
+    if (!confirmado) throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'o evento de borda não apareceu no registro');
+    nascidos.set(confirmado.id, Date.now());
+    return {
+      criado: resumir(confirmado), naBordaDe: resumir(hospede), interrompe: interrompe !== false,
+      proximo: `o caminho do evento sai dele: criar_elemento(depoisDe: "${confirmado.id}", …) até um fim, ou conectar de volta ao processo`,
+      comandos: Math.max(1, contarComandos() - antes),
+    };
+  };
+
+  /**
+   * 7.4: O QUE MUDA O SIGNIFICADO, O TUTOR SUGERE. Uma sugestão por vez (a primeira que vale, e
+   * nenhuma outra por 60 s), cada uma uma vez por conversa, e só com o processo FECHADO (um fim,
+   * nenhuma ponta sem saída, nenhum caminho aberto): no meio da construção, a ordem das raias e o
+   * prazo ainda mudam. O texto diz ao modelo como dizer: no fim, em palavras do processo, sem mudar nada.
+   */
+  const sugeridas = new Set();
+  let ultimaSugestao = -Infinity;
+  // Só no resultado de FORA: a fila e a decisão chamam `criar_elemento` por dentro, e a interna
+  // gastava a sugestão num resultado que ninguém lê (prova ao vivo de 05/12). Ver o fim do arquivo.
+  let fundo = 0;
+  const comSugestao = () => {
+    try {
+      if (fundo > 1 || Date.now() - ultimaSugestao < 60000 || abertos.length) return {};
+      const els = acesso.elementos().filter((e) => e && !e.labelTarget && !e.waypoints);
+      const nos = els.filter((e) => /Task|Event|Gateway|SubProcess|CallActivity/.test(String(e.type)));
+      const saidas = (e) => acesso.entradasESaidas(e.id).saidas.filter((f) => String(f.type) === 'bpmn:SequenceFlow');
+      if (!nos.some((e) => /EndEvent/.test(String(e.type))) || nos.some((e) => !/EndEvent/.test(String(e.type)) && !saidas(e).length)) return {};
+      for (const [tipo, fazer] of SUGESTOES) {
+        if (sugeridas.has(tipo)) continue;
+        const texto = fazer(els, nos);
+        if (!texto) continue;
+        sugeridas.add(tipo);
+        ultimaSugestao = Date.now();
+        return { sugestao: `${texto} Diga isto UMA vez, no fim da resposta, em palavras do processo (não da notação), e não mude nada se ele não quiser.` };
+      }
+    } catch { /* sugestão é extra: nunca derruba a escrita */ }
+    return {};
+  };
+  const SUGESTOES = [
+    ['prazo', (els, nos) => {
+      const espera = nos.find((e) => String(e.type) === 'bpmn:ReceiveTask'
+        && !els.some((b) => String(b.type) === 'bpmn:BoundaryEvent' && b.host === e));
+      return espera && `"${nomeDe(espera) || espera.id}" espera algo chegar e não tem prazo. Pergunte se tem ("E se não chegar em alguns dias?"); `
+        + `se tiver, criar_elemento(tipo: "BoundaryEvent", naBordaDe: "${espera.id}", gatilho: "tempo", nome: o prazo) e o caminho dele com depoisDe.`;
+    }],
+    ['ordem', () => {
+      for (const pool of acesso.pools()) {
+        const raias = acesso.raiasDe(pool).map((r) => ({ r, c: acesso.caixaDe(r.id) })).filter((x) => x.c).sort((a, b) => a.c.y - b.c.y);
+        if (raias.length < 3 || raias.length > 5) continue;
+        const raiaDoNo = (id) => { const c = acesso.caixaDe(id); if (!c) return -1; const y = c.y + c.h / 2; return raias.findIndex((x) => y >= x.c.y && y <= x.c.y + x.c.h); };
+        const passagens = acesso.elementos().filter((f) => String(f?.type) === 'bpmn:SequenceFlow' && f.source && f.target)
+          .map((f) => [raiaDoNo(f.source.id), raiaDoNo(f.target.id)]).filter(([a, b]) => a >= 0 && b >= 0 && a !== b);
+        const saltos = (ordem) => passagens.filter(([a, b]) => Math.abs(ordem.indexOf(a) - ordem.indexOf(b)) > 1).length;
+        const perms = (xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((q) => [x, ...q])));
+        const atual = raias.map((_, i) => i);
+        const melhor = perms(atual).reduce((m, q) => (saltos(q) < saltos(m) ? q : m), atual);
+        if (saltos(melhor) >= saltos(atual)) continue;
+        const nomes = (o) => o.map((i) => `"${nomeDe(raias[i].r) || raias[i].r.id}"`).join(', ');
+        return `Das raias ${nomes(atual)}, ${saltos(atual)} setas pulam uma raia inteira; na ordem ${nomes(melhor)} ficam ${saltos(melhor)}. `
+          + `Sugira a ordem ao aluno; se ele quiser, ordenar_raias(ordem: [${melhor.map((i) => `"${raias[i].r.id}"`).join(', ')}]).`;
+      }
+      return null;
+    }],
+    ['subprocesso', (els, nos) => {
+      const tarefas = nos.filter((e) => /Task$/.test(String(e.type)));
+      return tarefas.length > 10 && `O processo tem ${tarefas.length} tarefas, e acima de 10 a leitura cai. Sugira agrupar um trecho que `
+        + 'forma uma etapa (como os passos de um laço) num subprocesso com nome de etapa, quando ele for refinar o desenho; isso ele faz à mão, eu ainda não agrupo.';
+    }],
+  ];
 
   // `const exec` em vez de `return {…}` direto: a fila chama o PRÓPRIO `criar_elemento` (D2), e
   // `this` não serve — o despachante chama `executor(entrada)` solto do objeto.
@@ -438,9 +547,11 @@ export function criarExecutoresDeEscrita({
      * âncora, o elemento cai embaixo do que já está desenhado. Omitir a posição era o defeito:
      * o bpmn-js caía num ponto fixo e a tarefa nova nascia POR CIMA da vizinha.
      */
-    async criar_elemento({ tipo, nome, depoisDe, dentroDe, entre, comoRamo = false, raia } = {}) {
+    async criar_elemento({ tipo, nome, depoisDe, dentroDe, entre, comoRamo = false, raia, gatilho, naBordaDe, interrompe } = {}) {
       exigirEdicao();
       const tipoBpmn = resolverTipo(tipo);
+      const def = resolverGatilho(gatilho, tipoBpmn);
+      if (naBordaDe || tipoBpmn === 'bpmn:BoundaryEvent') return naBorda({ naBordaDe, def, nome, interrompe });
 
       /**
        * `entre` vem PRIMEIRO porque é o pedido mais específico: inserir no meio de uma sequência
@@ -616,11 +727,11 @@ export function criarExecutoresDeEscrita({
               `não há fluxo de ${anterior.id} para ${seguinte.id}; ligue os dois antes, ou use depoisDe`,
             );
           }
-          criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+          criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa, gatilho: def });
         } else if (antesDoFim.length === 1) {
           fluxoPartido = antesDoFim[0];
           encadeou = { de: resumir(fluxoPartido.source), para: resumir(ancora) };
-          criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+          criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa, gatilho: def });
         } else if (ancora) {
           /**
            * "DEPOIS DE X" ENCADEIA — ramo paralelo só quando pedido.
@@ -653,20 +764,25 @@ export function criarExecutoresDeEscrita({
             ? new Set(acesso.entradasESaidas(ancora.id).entradas.map((c) => c.source?.id))
             : null;
           const voltaSeca = antesDela && saidas.find((f) => nomeDe(f) && antesDela.has(f.target?.id));
-          if (voltaSeca) {
+          // A BASE e o documento não são passo do fluxo: nascem ao lado, ligados por associação. No
+          // meio da seta o bpmn-js recusava, e "Sistema de compras" dava sem_lugar (prova de 05/12).
+          const dado = /^bpmn:Data(Store|Object)Reference$/.test(tipoBpmn);
+          if (dado) {
+            criado = acesso.criarDepoisDe({ ancora, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+          } else if (voltaSeca) {
             fluxoPartido = voltaSeca;
             encadeou = { de: resumir(ancora), para: resumir(voltaSeca.target) };
-            criado = acesso.inserirEntre({ fluxo: voltaSeca, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+            criado = acesso.inserirEntre({ fluxo: voltaSeca, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa, gatilho: def });
           } else if (!comoRamo && !resposta && saidas.length === 1) {
             fluxoPartido = saidas[0];
             encadeou = { de: resumir(ancora), para: resumir(saidas[0].target) };
-            criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+            criado = acesso.inserirEntre({ fluxo: fluxoPartido, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa, gatilho: def });
           } else {
-            criado = acesso.criarDepoisDe({ ancora, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa });
+            criado = acesso.criarDepoisDe({ ancora, tipo: tipoBpmn, nome: rotuloPedido, raia: faixa, gatilho: def });
           }
         } else {
           // Solto e sem `dentroDe`: a raia dita é o lugar.
-          criado = criarSemAncora(tipoBpmn, dentro ?? faixa, rotuloPedido);
+          criado = criarSemAncora(tipoBpmn, dentro ?? faixa, rotuloPedido, def);
         }
       } catch (err) {
         if (!/sem_lugar_para_criar/.test(err?.message ?? '')) throw err;
@@ -757,6 +873,8 @@ export function criarExecutoresDeEscrita({
         religado: anterior ? { entradas: entradas.length, saidas: saidas.length } : null,
         total: acesso.elementos().filter((e) => e && !e.labelTarget && e.parent).length,
         // Quantos `Ctrl+Z` isto custou — o `quantos` de `desfazer`, se o aluno nao gostar.
+        ...(eventoSemNome() ? { eventoSemNome: eventoSemNome() } : {}),
+        ...comSugestao(),
         comandos: Math.max(1, contarComandos() - comandosAntes),
         // O ramo paralelo (a âncora já tinha saída) sai daqui: a leitura olha o DESENHO.
         tela: tela(confirmado.id, retratoAntes),
@@ -866,6 +984,8 @@ export function criarExecutoresDeEscrita({
         parou,
         total: acesso.elementos().filter((e) => e && !e.labelTarget && e.parent).length,
         // O total da FILA: é o `quantos` de `desfazer` para voltar atrás de tudo de uma vez.
+        ...(eventoSemNome() ? { eventoSemNome: eventoSemNome() } : {}),
+        ...comSugestao(),
         comandos: Math.max(1, contarComandos() - comandosAntes),
         // UMA tela, no fim (D5): seis retratos completos estourariam o teto do corpo sozinhos.
         tela: tela(criados.at(-1)?.id ?? null, retratoAntes),
@@ -1014,6 +1134,23 @@ export function criarExecutoresDeEscrita({
           t.passos = [];
         }
       }
+      /**
+       * O CAMINHO QUE REPETE UM PASSO DE OUTRO JUNTA NELE: "tendo, separa e entrega; não tendo, pede,
+       * espera chegar, aí separa e entrega também" (descrição pobre de 05/12). O modelo mandou os dois
+       * caminhos com "Separar material" e saíram duas cópias. Do passo repetido em diante o caminho é o
+       * outro: o resto dele cai, e o fim liga no passo que já existe.
+       * ponytail: só o nome igual (sem acento e caixa), contra os caminhos de ANTES na mesma chamada.
+       */
+      const juntas = [];
+      trilhas.forEach((t, i) => {
+        for (let k = 0; k < t.passos.length && i > 0; k++) {
+          const j = trilhas.slice(0, i).findIndex((o) => o.passos.some((p) => chave(p.nome) && chave(p.nome) === chave(t.passos[k].nome)));
+          if (j < 0) continue;
+          t.juntaEm = { j, m: trilhas[j].passos.findIndex((p) => chave(p.nome) === chave(t.passos[k].nome)), nome: t.passos[k].nome };
+          t.passos = t.passos.slice(0, k);
+          break;
+        }
+      });
       const antesDaDecisao = acesso.entradasESaidas(idDaDecisao).entradas[0]?.source ?? null;
       const raiaNaPergunta = raiaDaPergunta
         ? `a pergunta trazia a raia "${nomeDe(raiaDaPergunta)}": tirei do nome e pus a decisão nela. Se a fala `
@@ -1057,6 +1194,13 @@ export function criarExecutoresDeEscrita({
           parou = falhou(i + 1, rotulo, criados.length + 1, err);
         }
         if (parou) break;
+      }
+      // O passo onde cada caminho junta já existe agora: vira o `para` dele (a seta sai no fim, D3).
+      for (const t of trilhas.filter((x) => x.juntaEm && !parou)) {
+        const alvo = feitos[t.juntaEm.j].criados[t.juntaEm.m];
+        if (!alvo?.id) continue;
+        t.para = alvo.id;
+        juntas.push(`"${t.rotulo}" junta em "${t.juntaEm.nome}" [${alvo.id}], que o caminho "${trilhas[t.juntaEm.j].rotulo}" já tem: não criei outro`);
       }
 
       /**
@@ -1151,6 +1295,7 @@ export function criarExecutoresDeEscrita({
           voltaSemPasso: voltaSeca.join(' · '),
         } : {}),
         ...(voltas.length ? { voltouAoQueExiste: voltas.join(' · ') } : {}),
+        ...(juntas.length ? { juntou: juntas.join(' · ') } : {}),
         ...(novosAbertos.length ? {
           caminhosAbertos: novosAbertos.map((a) => a.rotulo),
           aviso: `o caminho ${novosAbertos.map((a) => `"${a.rotulo}"`).join(' e ')} ficou aberto: liga sozinho, `
@@ -1166,6 +1311,8 @@ export function criarExecutoresDeEscrita({
         total: acesso.elementos().filter((e) => e && !e.labelTarget && e.parent).length,
         // O total da decisão inteira. Passa dos 10 que `desfazer` aceita por chamada: a volta sai
         // em duas, e a primeira avisa (`aindaDaParaDesfazer`) — está na declaração do desfazer.
+        ...(eventoSemNome() ? { eventoSemNome: eventoSemNome() } : {}),
+        ...comSugestao(),
         comandos: Math.max(1, contarComandos() - comandosAntes),
         tela: tela(ultimo, retratoAntes),
       };
@@ -1246,7 +1393,9 @@ export function criarExecutoresDeEscrita({
           decisao: resumir(alvo),
           caminho: { id: ligada.id, rotulo: marca },
           ...(quantos ? { caminhosDaDecisao: quantos.caminhos, rotulados: quantos.rotulados } : {}),
-          comandos: Math.max(1, contarComandos() - comandosAntes),
+          ...(eventoSemNome() ? { eventoSemNome: eventoSemNome() } : {}),
+          ...comSugestao(),
+        comandos: Math.max(1, contarComandos() - comandosAntes),
           tela: tela(destino.id, retratoAntes),
         };
       }
@@ -1290,6 +1439,8 @@ export function criarExecutoresDeEscrita({
         // Quantos caminhos a decisão tem AGORA, e quantos têm rótulo: é por aqui que o modelo
         // descobre sozinho que ela ainda está pela metade (nada no código decide por ele).
         ...(quantos ? { caminhosDaDecisao: quantos.caminhos, rotulados: quantos.rotulados } : {}),
+        ...(eventoSemNome() ? { eventoSemNome: eventoSemNome() } : {}),
+        ...comSugestao(),
         comandos: Math.max(1, contarComandos() - comandosAntes),
         tela: tela(confirmado.id, retratoAntes),
         fatos: fatos(confirmado.id, retratoAntes),
@@ -1421,6 +1572,22 @@ export function criarExecutoresDeEscrita({
      * ⚠ Diagrama plano não tem onde pôr raia: a recusa diz isso com o próximo passo no texto
      * (criar um pool primeiro), porque é um fato que o modelo consegue resolver sozinho.
      */
+    /** 7.4: a ordem das raias que o aluno aceitou (a sugestão vem do resultado de quem cria). */
+    async ordenar_raias({ ordem } = {}) {
+      exigirEdicao();
+      const pedidas = (Array.isArray(ordem) ? ordem : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => exigirRaia(x.trim()));
+      const pool = pedidas[0]?.parent;
+      const todas = pool ? acesso.raiasDe(pool) : [];
+      if (pedidas.length < 2 || pedidas.some((r) => r.parent !== pool) || new Set(pedidas.map((r) => r.id)).size !== todas.length) {
+        throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, `ordem pede TODAS as raias do pool, cada uma uma vez, de cima para baixo${
+          todas.length ? `: ${todas.map((r) => `"${nomeDe(r) || r.id}" (${r.id})`).join(', ')}` : ''}`);
+      }
+      const antes = contarComandos();
+      const planos = acesso.ordenarRaias({ pool, ordem: pedidas });
+      if (!planos.some((q) => q.dy)) throw nomeado(ERROS_ESCRITA.NAO_MUDOU, 'as raias já estão nessa ordem');
+      return { ordem: pedidas.map(resumir), andaram: planos.filter((q) => q.dy).length, comandos: Math.max(1, contarComandos() - antes) };
+    },
+
     async criar_raia({ nome, dentroDe, onde } = {}) {
       exigirEdicao();
       const retratoAntes = retrato();
@@ -1908,5 +2075,9 @@ export function criarExecutoresDeEscrita({
     },
   };
 
+  // ponytail: conta chamadas em curso; o despachante roda uma ferramenta por vez.
+  for (const [nome, f] of Object.entries(exec)) {
+    exec[nome] = async (...a) => { fundo++; try { return await f(...a); } finally { fundo--; } };
+  }
   return exec;
 }

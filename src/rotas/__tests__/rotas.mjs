@@ -1,11 +1,12 @@
 // A rota que desvia (D4), sem bpmn-js. Os três casos são os do juiz de 2026-12-04.
 import assert from 'node:assert/strict';
-import { custo, cruza, limpar, melhorRota, quantoJunto } from '../rotas.js';
+import { custo, cruza, limpar, melhorRota, naBorda, quantoJunto, trocarPontas } from '../rotas.js';
 
 const cx = (x, y, width = 100, height = 80) => ({ x, y, width, height });
 const pool = cx(0, 0, 1400, 600);
 const vazio = { obstaculos: [], rotulos: [], setas: [], pool };
 let ok = 0;
+const tamanho = (w) => w.slice(1).reduce((s, p, i) => s + Math.abs(p.x - w[i].x) + Math.abs(p.y - w[i].y), 0);
 const t = (nome, fn) => { fn(); ok++; console.log(`  ✔ ${nome}`); };
 
 t('limpar tira ponto repetido e ponto no meio de reta', () => {
@@ -114,8 +115,61 @@ t('cruzar uma seta perto ganha de dar a volta no diagrama inteiro', () => {
   const base = [{ x: 890, y: 385 }, { x: 890, y: 410 }, { x: 150, y: 410 }, { x: 150, y: 80 }, { x: 870, y: 80 }, { x: 870, y: 95 }];
   const ctx = { ...vazio, origem: cadastrar, destino: gw, obstaculos: [receber], retas: [receber, cadastrar], setas };
   const r = melhorRota(base, ctx);
-  const tamanho = (w) => w.slice(1).reduce((s, p, i) => s + Math.abs(p.x - w[i].x) + Math.abs(p.y - w[i].y), 0);
   assert.ok(r && tamanho(r) < 800, `${r && tamanho(r)} px: ${JSON.stringify(r)}`);
+});
+
+t('seta entre dois passos da mesma raia nao passeia pela raia de baixo', () => {
+  // Corrida 22 de 04/12: "Retomar -> Implementar", as duas na raia da pessoa (y 5 a 260), descia ate
+  // a raia do Claude para nao cruzar as duas setas que sobem de "Acrescentar".
+  const p = cx(0, 5, 2600, 520); const raia = cx(30, 5, 2570, 255);
+  const retomar = cx(780, 170); const implementar = cx(1085, 92); const abrir = cx(780, 75); const acrescentar = cx(935, 285);
+  const setas = [
+    [{ x: 880, y: 115 }, { x: 908, y: 115 }, { x: 908, y: 320 }, { x: 935, y: 320 }],
+    [{ x: 1035, y: 320 }, { x: 1058, y: 320 }, { x: 1058, y: 132 }, { x: 1085, y: 132 }],
+  ];
+  const base = [{ x: 880, y: 210 }, { x: 1060, y: 210 }, { x: 1060, y: 132 }, { x: 1085, y: 132 }];
+  const ctx = { ...vazio, pool: p, raia, origem: retomar, destino: implementar, obstaculos: [abrir, acrescentar], retas: [retomar, implementar, abrir, acrescentar], setas };
+  const r = melhorRota(base, ctx);
+  assert.ok(r && r.every((q) => q.y > raia.y && q.y < raia.y + raia.height), JSON.stringify(r));
+});
+
+t('a volta de uma decisao toma o topo da irma que nasceu antes, e a irma vai pela direita', () => {
+  // Corrida 21 de 04/12, "Todas as tarefas...?": o "Sim" subiu pelo topo ate "Validar" e o "Nao"
+  // para "Implementar" saiu pela direita, contornando o desenho por x = 1760.
+  const p = cx(0, 0, 2600, 520);
+  const gw = cx(1385, 295, 50, 50); const implementar = cx(1085, 97); const validar = cx(1497, 97);
+  const registrar = cx(1235, 285); const lancar = cx(1657, 97); const revisar = cx(1815, 410);
+  const chegada = [{ x: 1335, y: 320 }, { x: 1385, y: 320 }];
+  const lancarRevisar = [{ x: 1757, y: 132 }, { x: 1780, y: 132 }, { x: 1780, y: 450 }, { x: 1815, y: 450 }];
+  const sim = [{ x: 1410, y: 295 }, { x: 1410, y: 132 }, { x: 1497, y: 132 }];
+  const nao = [{ x: 1435, y: 320 }, { x: 1760, y: 320 }, { x: 1760, y: 80 }, { x: 1135, y: 80 }, { x: 1135, y: 97 }];
+  const retas = [implementar, validar, registrar, lancar, revisar];
+  const ctxN = { ...vazio, pool: p, origem: gw, destino: implementar, obstaculos: [validar, registrar, lancar, revisar], retas, setas: [sim, chegada, lancarRevisar] };
+  const ctxS = { ...vazio, pool: p, origem: gw, destino: validar, obstaculos: [implementar, registrar, lancar, revisar], retas, setas: [nao, chegada, lancarRevisar] };
+  const t2 = trocarPontas({ pontos: nao, ctx: ctxN }, { pontos: sim, ctx: ctxS });
+  assert.ok(t2, 'ficou a volta contornando o desenho');
+  assert.ok(Math.abs(t2.nova[0].y - 295) < 4 && tamanho(t2.nova) < 900, `Nao: ${JSON.stringify(t2.nova)}`);
+  assert.ok(Math.abs(t2.irma[0].x - 1435) < 4, `Sim: ${JSON.stringify(t2.irma)}`);
+});
+
+t('seta que nao tem forma em comum com outra nao divide nem 10 px com ela', () => {
+  // Prova ao vivo de 05/12: o prazo de "Receber a cotacao" chegava em "Cobrar" pelo mesmo trecho
+  // em que a saida da tarefa partia para "Aprovar": 10 px juntos, e lia como "Receber -> Cobrar".
+  const receber = cx(430, 73); const borda = cx(482, 135, 36, 36); const cobrar = cx(570, 73); const aprovar = cx(590, 271);
+  const saida = [{ x: 530, y: 113 }, { x: 560, y: 113 }, { x: 560, y: 311 }, { x: 590, y: 311 }];
+  const prazo = [{ x: 500, y: 171 }, { x: 500, y: 170 }, { x: 550, y: 170 }, { x: 550, y: 113 }, { x: 570, y: 113 }];
+  const ctx = { ...vazio, origem: borda, destino: cobrar, obstaculos: [receber, aprovar], retas: [receber, cobrar, aprovar], setas: [saida] };
+  assert.ok(custo(prazo, ctx) >= 250, `custo ${custo(prazo, ctx)}`);
+  // Duas chegadas na MESMA forma podem dividir o fim (a juncao e' ali mesmo).
+  const outra = [{ x: 520, y: 40 }, { x: 560, y: 40 }, { x: 560, y: 113 }, { x: 570, y: 113 }];
+  assert.ok(custo(prazo, { ...ctx, setas: [outra] }) < 250, `custo ${custo(prazo, { ...ctx, setas: [outra] })}`);
+});
+
+t('passar 4 px acima de uma caixa tambem e rente: le como a borda dela', () => {
+  // Corrida 23 de 05/12: o "Sim" de "Projeto ja esta na base?" corria 4 px acima de "Cadastrar".
+  const cadastrar = cx(538, 242); const g1 = cx(434, 252, 50, 50); const g2 = cx(680, 252, 50, 50);
+  const sim = [{ x: 459, y: 252 }, { x: 459, y: 238 }, { x: 705, y: 238 }, { x: 705, y: 252 }];
+  assert.ok(custo(sim, { ...vazio, origem: g1, destino: g2, retas: [cadastrar] }) >= 250);
 });
 
 t('nunca sai do pool', () => {
@@ -124,6 +178,28 @@ t('nunca sai do pool', () => {
   const r = melhorRota([{ x: 120, y: 60 }, { x: 300, y: 60 }], ctx);
   // Não há rota limpa sem sair do pool: fica a do bpmn-js (null) ou uma que não sai dele.
   if (r) assert.ok(r.every((p) => p.x > 4 && p.y > 4 && p.x < 1396 && p.y < 596));
+});
+
+t('ponta 10 px dentro da caixa nao esta na borda (corrida 25: por cima de "Conferir estado")', () => {
+  const conferir = cx(420, 305);
+  assert.ok(naBorda({ x: 520, y: 345 }, conferir));
+  assert.ok(!naBorda({ x: 510, y: 345 }, conferir), 'dentro da tarefa');
+  assert.ok(!naBorda({ x: 530, y: 345 }, conferir), 'solta, fora dela');
+  assert.ok(naBorda({ x: 510, y: 345 }, conferir, false), 'losango e circulo: a borda corta a caixa por dentro');
+});
+
+t('as duas saidas da mesma decisao nao se cruzam (chamado 2 de 05/12: o "Nao" voltava por cima do "Sim")', () => {
+  const g = cx(585, 280, 50, 50); const montar = cx(840, 265); const mandar = cx(700, 265);
+  const sim = [{ x: 635, y: 305 }, { x: 700, y: 305 }];
+  const nao = [{ x: 610, y: 280 }, { x: 610, y: 260 }, { x: 680, y: 260 }, { x: 680, y: 370 }, { x: 890, y: 370 }, { x: 890, y: 345 }];
+  const ctx = { ...vazio, origem: g, destino: montar, obstaculos: [mandar], setas: [sim] };
+  assert.ok(custo(nao, ctx) >= 250, 'cruzar a irma e defeito');
+  const r = melhorRota(nao, ctx);
+  assert.ok(r, 'acha outra rota');
+  const corta = (a, b) => a.x === b.x ? sim.slice(1).some((q, i) => a.x > Math.min(sim[i].x, q.x) && a.x < Math.max(sim[i].x, q.x) && 305 > Math.min(a.y, b.y) && 305 < Math.max(a.y, b.y)) : false;
+  assert.ok(!r.slice(1).some((p, i) => corta(r[i], p)), `a nova nao cruza o Sim: ${JSON.stringify(r)}`);
+  // Seta de OUTRA forma cruzando continua barata: cruzar nao e' proibido, so' entre irmas.
+  assert.ok(custo(nao, { ...ctx, origem: cx(300, 280, 50, 50) }) < 250);
 });
 
 console.log(`rotas: ${ok} passed, 0 failed`);

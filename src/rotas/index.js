@@ -9,7 +9,8 @@ import inherits from 'inherits-browser';
 import BpmnLayouter from 'bpmn-js/lib/features/modeling/BpmnLayouter';
 import CommandInterceptor from 'diagram-js/lib/command/CommandInterceptor';
 import { isHorizontal } from 'bpmn-js/lib/util/DiUtil';
-import { cruza, melhorRota, temDefeito } from './rotas.js';
+import { cruza, melhorRota, naBorda, temDefeito, trocarPontas } from './rotas.js';
+import { TextoLongeDoIcone } from './texto.js';
 
 const RETA = /Task|SubProcess|CallActivity/;
 const FLUXO = /Task|Event|Gateway|SubProcess|CallActivity|DataObjectReference|DataStoreReference/;
@@ -22,9 +23,18 @@ function poolDe(el) {
 
 const visivel = (e) => e?.labelTarget && !e.hidden && e.width > 0 && String(e.businessObject?.name ?? '').trim();
 
+/** A raia-folha onde está o centro da forma. */
+const raiaDe = (tudo, el) => {
+  const cx = el.x + el.width / 2; const cy = el.y + el.height / 2;
+  return tudo.find((e) => e.type === 'bpmn:Lane' && !(e.children ?? []).some((f) => f.type === 'bpmn:Lane')
+    && cx >= e.x && cx <= e.x + e.width && cy >= e.y && cy <= e.y + e.height) ?? null;
+};
+
 function contexto(registro, conexao, origem, destino) {
   const tudo = registro.getAll();
+  const raia = raiaDe(tudo, origem);
   return {
+    raia: raia && raia === raiaDe(tudo, destino) ? caixa(raia) : null,
     origem: caixa(origem),
     destino: caixa(destino),
     pool: poolDe(origem),
@@ -96,12 +106,11 @@ export function ArrumaSetas(eventBus, modeling, elementRegistry) {
     arrumando = true;
     // A PONTA SOLTA também: a raia de cima cresceu, as formas desceram 20 px e a seta ficou saindo
     // do ar acima de "Projeto já está na base?" (corrida 18 de 04/12). O custo não vê a ponta.
-    const encosta = (p, e) => p && p.x >= e.x - 3 && p.x <= e.x + e.width + 3 && p.y >= e.y - 3 && p.y <= e.y + e.height + 3;
     try {
       for (const c of elementRegistry.filter((e) => e.type === 'bpmn:SequenceFlow' && e.waypoints)) {
         if (!c.source || !c.target || c.source === c.target) continue;
         try {
-          if (!encosta(c.waypoints[0], c.source) || !encosta(c.waypoints.at(-1), c.target)
+          if (!naBorda(c.waypoints[0], c.source, RETA.test(c.source.type)) || !naBorda(c.waypoints.at(-1), c.target, RETA.test(c.target.type))
             || temDefeito(c.waypoints, contexto(elementRegistry, c, c.source, c.target))) modeling.layoutConnection(c);
         } catch { /* arrumar é melhoria: nunca derruba o comando */ }
       }
@@ -114,6 +123,29 @@ inherits(ArrumaSetas, CommandInterceptor);
 ArrumaSetas.$inject = ['eventBus', 'modeling', 'elementRegistry'];
 
 inherits(RefazQuemAtravessa, CommandInterceptor);
+
+/**
+ * A saída nova de uma decisão pode tomar a ponta da irmã (`trocarPontas`), no mesmo comando: a
+ * volta pelo topo e o "Sim" pela direita, em vez do "Sim" no topo e a volta contornando tudo.
+ * Antes do `ArrumaSetas` (100), que só refaz seta com defeito.
+ */
+export function TrocaDePonta(eventBus, modeling, elementRegistry) {
+  CommandInterceptor.call(this, eventBus);
+  this.postExecuted('connection.create', 150, ({ context }) => {
+    const nova = context?.connection;
+    const g = nova?.source;
+    if (!nova?.waypoints || !nova.target || nova.type !== 'bpmn:SequenceFlow' || !/Gateway$/.test(g?.type ?? '')) return;
+    for (const irma of (g.outgoing ?? []).filter((c) => c !== nova && c.type === 'bpmn:SequenceFlow' && c.waypoints && c.target)) {
+      try {
+        const t = trocarPontas({ pontos: nova.waypoints, ctx: contexto(elementRegistry, nova, g, nova.target) },
+          { pontos: irma.waypoints, ctx: contexto(elementRegistry, irma, g, irma.target) });
+        if (t) { modeling.updateWaypoints(nova, t.nova); modeling.updateWaypoints(irma, t.irma); }
+      } catch { /* trocar é melhoria: nunca derruba a ligação */ }
+    }
+  });
+}
+inherits(TrocaDePonta, CommandInterceptor);
+TrocaDePonta.$inject = ['eventBus', 'modeling', 'elementRegistry'];
 RefazQuemAtravessa.$inject = ['eventBus', 'modeling', 'elementRegistry'];
 
 /**
@@ -241,11 +273,13 @@ inherits(NomeDaRaiaLivre, CommandInterceptor);
 NomeDaRaiaLivre.$inject = ['eventBus', 'modeling'];
 
 export default {
-  __init__: ['refazQuemAtravessa', 'arrumaSetas', 'respostaNaSaida', 'setaAcompanhaRaia', 'nomeDaRaiaLivre'],
+  __init__: ['refazQuemAtravessa', 'trocaDePonta', 'arrumaSetas', 'respostaNaSaida', 'setaAcompanhaRaia', 'nomeDaRaiaLivre', 'textoLongeDoIcone'],
   layouter: ['type', RotaQueDesvia],
   refazQuemAtravessa: ['type', RefazQuemAtravessa],
+  trocaDePonta: ['type', TrocaDePonta],
   arrumaSetas: ['type', ArrumaSetas],
   respostaNaSaida: ['type', RespostaNaSaida],
   setaAcompanhaRaia: ['type', SetaAcompanhaRaia],
   nomeDaRaiaLivre: ['type', NomeDaRaiaLivre],
+  textoLongeDoIcone: ['type', TextoLongeDoIcone],
 };

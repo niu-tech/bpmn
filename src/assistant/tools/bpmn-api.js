@@ -45,6 +45,8 @@ export function criarAcessoBpmn(modelador) {
     destacar: () => { throw new Error('pagina_somente_leitura'); },
     criarPool: () => { throw new Error('pagina_somente_leitura'); },
     criarRaia: () => { throw new Error('pagina_somente_leitura'); },
+    criarNaBorda: () => { throw new Error('pagina_somente_leitura'); },
+    ordenarRaias: () => { throw new Error('pagina_somente_leitura'); },
     raiz: () => null,
     pools: () => [],
     raiasDe: () => [],
@@ -153,7 +155,21 @@ export function criarAcessoBpmn(modelador) {
     // nasce abaixo do 1º), e forçar o centro jogava os dois no mesmo ponto — medido ao vivo em
     // 2026-12-03, "Abrir a OpenSpec" por cima de "Retomar a spec".
     if (p.y >= raia.y && p.y <= raia.y + raia.height) return p;
-    return { x: p.x, y: Math.round(raia.y + raia.height / 2) };
+    return { x: p.x, y: linhaDa(raia) };
+  };
+
+  /**
+   * A LINHA da raia: a altura do primeiro passo dela, e o centro só na raia vazia. O centro muda
+   * quando a raia cresce, e quem chegava depois ficava 8 a 17 px abaixo dos primeiros: a raia da
+   * pessoa com passos a 115 e a 132, a do Claude a 312, 320 e 325 (corrida 22 de 04/12). O caminho
+   * feliz pede uma linha reta dentro da raia (L2 de `research-boas-praticas.md`).
+   */
+  const linhaDa = (raia) => {
+    const nos = (registry?.getAll?.() ?? []).filter((e) => e && !e.labelTarget && !e.waypoints
+      && /Task|Event|Gateway|SubProcess|CallActivity/.test(String(e.type)) && raiaDe(e) === raia);
+    if (!nos.length) return Math.round(raia.y + raia.height / 2);
+    const primeiro = nos.reduce((a, b) => (b.x < a.x ? b : a));
+    return Math.round(primeiro.y + primeiro.height / 2);
   };
 
   /** A raia onde a forma está: a folha que contém o centro dela. */
@@ -172,7 +188,14 @@ export function criarAcessoBpmn(modelador) {
     // Sem raia dita, a da âncora. O `autoPlace` põe o 2º caminho de uma decisão ABAIXO do 1º, e
     // numa raia baixa ele caía na raia de baixo, virando trabalho de outra pessoa ("Retomar" na
     // raia do tech lead, corrida 18 de 04/12; "É uma mudança nova?" também, na 15).
-    base = noCentroDa(raia ?? raiaDe(ancora), base);
+    const alvo = raia ?? raiaDe(ancora);
+    // 7.5: o caminho do PRAZO e a BASE nascem abaixo da tarefa, onde o `autoPlace` os põe, e a raia
+    // cresce para caber. Puxado para a linha da raia, o caminho do prazo nascia colado ao lado da
+    // tarefa, e a seta dele voltava por cima da saída dela ("Cobrar o fornecedor", prova de 05/12);
+    // a base caía no meio da linha do processo.
+    const doPrazo = (String(ancora?.type) === 'bpmn:BoundaryEvent' || /^bpmn:Data(Store|Object)Reference$/.test(String(forma.type)))
+      && alvo && alvo === raiaDe(ancora) && base.y > alvo.y + alvo.height;
+    if (!doPrazo) base = noCentroDa(alvo, base);
 
     const caixaEm = (p) => ({ x: p.x - forma.width / 2, y: p.y - forma.height / 2, w: forma.width, h: forma.height });
     let vaga = base;
@@ -183,7 +206,7 @@ export function criarAcessoBpmn(modelador) {
     // O nome do gateway e do evento fica EMBAIXO da forma: a raia cabe a forma e o rótulo (até 3
     // linhas). Sem isso, "Verificar se é uma mudança nova" saiu cortado pela divisa (04/12).
     const c = caixaEm(final);
-    caberNaRaia(/Gateway|Event/.test(String(forma.type)) ? { ...c, h: c.h + 40 } : c);
+    caberNaRaia(/Gateway|Event/.test(String(forma.type)) ? { ...c, h: c.h + 40 } : c, doPrazo ? alvo : null);
     return final;
   };
 
@@ -197,11 +220,11 @@ export function criarAcessoBpmn(modelador) {
    * ponytail: um comando a mais na pilha (o Ctrl+Z tira a forma, e o próximo tira o crescimento).
    */
   const FOLGA_DA_RAIA = 15;
-  const caberNaRaia = (c) => {
+  const caberNaRaia = (c, dita = null) => {
     if (!registry || !modeling?.resizeLane) return;
     // Só pela altura: a vaga pode nascer à direita do pool, que o bpmn-js alarga depois.
     const cy = c.y + c.h / 2;
-    const raia = registry.filter((e) => e.type === 'bpmn:Lane'
+    const raia = dita ?? (registry.getAll?.() ?? []).filter((e) => e.type === 'bpmn:Lane'
       && !(e.children ?? []).some((f) => f.type === 'bpmn:Lane')
       && cy >= e.y && cy <= e.y + e.height)[0];
     if (!raia) return;
@@ -455,9 +478,10 @@ export function criarAcessoBpmn(modelador) {
    * em evento/gateway (rotulo externo), o `LabelBehavior` do bpmn-js cria o rotulo no
    * `postExecute` do MESMO comando — um comando, um desfazer.
    */
-  const formaDe = (tipo, nome = '') => {
+  /** `gatilho` (7.5): a definição do evento, como `bpmn:TimerEventDefinition`; o bpmn-js a monta. */
+  const formaDe = (tipo, nome = '', gatilho = null) => {
     const forma = elementFactory
-      ? elementFactory.createShape({ type: tipo })
+      ? elementFactory.createShape({ type: tipo, ...(gatilho ? { eventDefinitionType: gatilho } : {}) })
       : { type: tipo, width: 100, height: 80 };
     if (nome && forma.businessObject) forma.businessObject.name = nome;
     return forma;
@@ -663,13 +687,13 @@ export function criarAcessoBpmn(modelador) {
      * UM comando no commandStack (`appendShape`), com a vaga ja' resolvida: o Ctrl+Z do aluno
      * desfaz a forma e a ligacao de uma vez.
      */
-    criarDepoisDe({ ancora, tipo, nome = '', raia = null }) {
+    criarDepoisDe({ ancora, tipo, nome = '', raia = null, gatilho = null }) {
       const alvo = ancora?.parent ?? canvas.getRootElement();
       // Sem a fabrica nao da' para medir a vaga: append cru, no ponto fixo — pode sobrepor.
       // Ali o nome vai como atributo e quem o poe no desenho e o `renomear` de quem chama.
       if (!elementFactory) return modeling.appendShape(ancora, { type: tipo }, null, alvo);
 
-      const forma = formaDe(tipo, nome);
+      const forma = formaDe(tipo, nome, gatilho);
       /**
        * ⚠ O pai da ancora tambem pode NAO receber o tipo novo — "uma tarefa depois do pool X" e
        * um pedido que o modelo faz. E' o mesmo fantasma do `criarSolto`: o bpmn-js desenha a
@@ -698,8 +722,8 @@ export function criarAcessoBpmn(modelador) {
      * Na mesma sessao, o modelo tentou `renomear` num `Flow_...` que um desfazer ja' tinha
      * matado, e o rotulo "Nao" foi parar na seta que ENTRA no gateway.
      */
-    ramificar({ decisao, tipo, nome = '', rotulo = '', raia = null }) {
-      const forma = formaDe(tipo, nome);
+    ramificar({ decisao, tipo, nome = '', rotulo = '', raia = null, gatilho = null }) {
+      const forma = formaDe(tipo, nome, gatilho);
       const alvo = decisao?.parent ?? canvas.getRootElement();
       if (!aceita(forma, alvo)) throw new Error('sem_lugar_para_criar');
 
@@ -747,8 +771,8 @@ export function criarAcessoBpmn(modelador) {
      * ⚠ Nunca a raiz por padrao: numa colaboracao a raiz nao guarda fluxo, e insistir nela
      * desenha a forma na tela com o XML quebrado (ver `aceita`).
      */
-    criarSolto({ tipo, dentro = null, nome = '' }) {
-      const forma = formaDe(tipo, nome);
+    criarSolto({ tipo, dentro = null, nome = '', gatilho = null }) {
+      const forma = formaDe(tipo, nome, gatilho);
       const alvo = dentro ?? candidatosPara(forma)[0] ?? null;
       if (!alvo || !aceita(forma, alvo)) throw new Error('sem_lugar_para_criar');
       let vaga = vagaSolta(alvo, forma);
@@ -816,6 +840,35 @@ export function criarAcessoBpmn(modelador) {
       if (!nova) throw new Error('nada_mudou');
       try { canvas.scrollToElement(nova); } catch { /* sem o verbo: a raia já está lá */ }
       return nova;
+    },
+
+    /**
+     * EVENTO DE BORDA (7.5): o prazo de uma espera ("se não chegar em 3 dias…") e o lembrete que não
+     * cancela a tarefa (`interrompe: false`, tracejado). Nasce na borda de baixo da tarefa, à direita
+     * do que já estiver ali; o caminho dele sai com `criarDepoisDe`.
+     */
+    criarNaBorda({ hospede, gatilho, nome = '', interrompe = true }) {
+      const forma = elementFactory.createShape({ type: 'bpmn:BoundaryEvent', eventDefinitionType: gatilho, ...(interrompe ? {} : { cancelActivity: false }) });
+      if (nome && forma.businessObject) forma.businessObject.name = nome;
+      const ja = (hospede.attachers ?? []).length;
+      const ponto = { x: Math.round(hospede.x + hospede.width * 0.7 - ja * 40), y: hospede.y + hospede.height };
+      return modeling.createShape(forma, ponto, hospede, { attach: true });
+    },
+
+    /**
+     * A ORDEM DAS RAIAS (7.4), quando o aluno aceita a sugestão: cada raia vai para a posição
+     * nova com o que está nela, e as setas se refazem. `ordem`: as raias do pool, de cima para baixo.
+     * ponytail: um comando por raia que anda (o resultado diz quantos `Ctrl+Z`).
+     */
+    ordenarRaias({ pool, ordem }) {
+      const atuais = this.raiasDe(pool).slice().sort((a, b) => a.y - b.y);
+      const dentro = new Map(atuais.map((l) => [l, (registry.getAll?.() ?? []).filter((e) => e && !e.labelTarget
+        && !e.waypoints && !/Lane|Participant|BoundaryEvent/.test(String(e.type)) && raiaDe(e) === l)]));
+      let y = atuais[0].y;
+      const planos = ordem.map((l) => { const dy = y - l.y; y += l.height; return { l, dy }; });
+      for (const { l, dy } of planos) if (dy && dentro.get(l).length) modeling.moveElements(dentro.get(l), { x: 0, y: dy });
+      for (const { l, dy } of planos) if (dy) modeling.moveShape(l, { x: 0, y: dy });
+      return planos;
     },
 
     /** As raias de um pool (ou as irmãs de uma raia). Leitura direta dos filhos. */
@@ -1080,8 +1133,8 @@ export function criarAcessoBpmn(modelador) {
       return { fundo: ler('background-color'), borda: ler('border-color') };
     },
 
-    inserirEntre({ fluxo, tipo, nome = '', raia = null }) {
-      const forma = formaDe(tipo, nome);
+    inserirEntre({ fluxo, tipo, nome = '', raia = null, gatilho = null }) {
+      const forma = formaDe(tipo, nome, gatilho);
       /**
        * ABRIR ESPAÇO ANTES DE ENTRAR — senão o elemento novo nasce EM CIMA dos vizinhos.
        *

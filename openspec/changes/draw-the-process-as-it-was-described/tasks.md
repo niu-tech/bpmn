@@ -103,7 +103,7 @@
       seta com a tabela de 13 passos (as 23 setas batem). Diferenças de forma anotadas lá: raia
       "Tech lead" em vez de "Quem aceita", o passo 13 em duas tarefas, início sem nome. A minuta
       segue válida no modo estrito (CLI 1.3.1). A confirmação do tech lead é a tarefa 1.10 dela.
-- [ ] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
+- [x] 5.5 Material de apoio para o dono apresentar ao time: o diagrama aprovado, legível em tela
       cheia, com cada passo explicado. Sem kit, Central nem cofre no material
       Feito (04/12): `openspec/apresentacoes/processo-do-time.html` (gerado por
       `tools/apresentacao-processo-do-time.mjs`), publicado como página privada para o dono
@@ -113,6 +113,14 @@
       REPROVADA pelo dono (04/12): "Sim" e "Não" confusos, o caminho lógico difícil de seguir e a
       interface fraca. Fica para o FIM, depois do bloco 7 e do site corrigido, junto com a
       apresentação da base ao tech lead (frente "Documentação viva INFIS").
+      Refeita (05/12) sobre o desenho da corrida 27 (0 defeitos, as 23 setas batem com a tabela da
+      minuta): as paradas saem do PRÓPRIO desenho (ordem na tela, raia, setas), não de uma lista à
+      mão. Numa decisão, a seta de cada resposta acende na cor dela (Sim verde, Não vermelho) e a
+      resposta vira botão que segue por ela; toda parada enquadra também para onde as setas dela
+      vão, e assim a volta de "Ajustar" para a revisão aparece; "O caminho inteiro" lista as 20
+      paradas com as respostas de cada decisão ("Sim → 9 · Não → 7"). Folha branca, cabeçalho de
+      cor sólida, sem caixa de vidro. Conferida a 1400 px e no celular (375 px, sem rolagem
+      lateral), claro e escuro; republicada na mesma página privada.
 
 ## 6. A skill de representar processo, no kit (pedido do dono, 04/12)
 
@@ -136,7 +144,7 @@
 - [x] 7.1 Pesquisa das boas práticas reconhecidas, cruzada com o acervo `knowledge/`, o prompt e o
       juiz: `research-boas-praticas.md` (15 regras de leitura, 25 frases leigas → elemento, o que o
       tutor faz calado × sugere, top 10). Protótipo das medidas em `tools/medir-legibilidade.mjs`
-- [ ] 7.2 Juiz: famílias novas, medidas antes do conserto — direção (seta que volta saindo de
+- [x] 7.2 Juiz: famílias novas, medidas antes do conserto — direção (seta que volta saindo de
       tarefa é erro de fluxo), alinhamento na raia, cruzamento entre setas, salto de raia, junção
       implícita e paralelo fechado por exclusivo, nome (infinitivo, evento sem nome, gateway sem
       "?"), grau e tamanho. O roteiro declara `inicioNomeado` e os tipos de tarefa esperados.
@@ -152,7 +160,16 @@
       ganhou o nome repetido (corrida 6: "Claude" duas vezes, uma vazia) e a forma EM CIMA do nome
       da raia (o início cortado por "Pessoa do time" em todas as corridas, 3 a 15, inclusive as de
       0 defeito; a largura da faixa sai da distância da raia à borda do pool, vale em qualquer zoom)
-- [ ] 7.3 (começou: pergunta com "?", nome sem quem faz e no infinitivo) Calado, pelo tutor: eventos de início e fim com nome de estado ("Task recebida"); tipo de
+      Fechado em 05/12 com mais seis: «nome» (evento sem nome, decisão sem "?", tarefa sem verbo no
+      infinitivo), «tipo» (`esperado.tipoDe`: "Registrar andamento" é serviço), «texto» também no
+      ícone do tipo (pela caixa de cada linha), «alinhamento» (dois passos ligados na mesma raia a
+      menos de 18 px de altura), «junção» (paralelo fechado por quem não espera), «dito» (o tutor
+      fala de um passo que não está no desenho: pegou "Revisar" na voz 3) e «sugestão»
+      (`esperado.sugere`). E a JUNÇÃO FALSA, pela prova ao vivo de 7.5: duas setas sem forma em
+      comum dividindo 10 px liam como "Receber → Cobrar"; a amostra de 6 em 6 px não via, e o juiz
+      agora colhe os vértices exatos (o caminho de clique da seta) e mede em px. Rejulgadas as
+      corridas 20 a 22: nenhuma junção falsa; o texto no ícone (5 e 12 casos) sumiu com 7.3
+- [x] 7.3 (começou: pergunta com "?", nome sem quem faz e no infinitivo) Calado, pelo tutor: eventos de início e fim com nome de estado ("Task recebida"); tipo de
       tarefa pela frase (sem ninguém pedir → serviço; no sistema → usuário; à mão → manual); caminho
       feliz na mesma altura dentro da raia; junção onde os caminhos se encontram.
       Setas (04/12): o roteador isentava "duas saídas do mesmo ponto" como "o desenho normal de uma
@@ -203,15 +220,39 @@
       seta com a ponta 20 px fora do losango: o fim de cada comando refaz também a ponta solta.
       Fica de variação: um gateway "Avaliar se é uma mudança nova" pedido no `depois`, antes da
       decisão de verdade (junção com nome de decisão)
-- [ ] 7.4 Sugerido ao aluno, no máximo uma vez por turno e no fim dele, em linguagem do processo e
+      Fechado em 05/12: o início e o fim sem nome são ditos a quem cria (`eventoSemNome`, com a
+      chamada `renomear` pronta); o tipo de tarefa pela frase está na descrição de `tipo`
+      (`TIPO_DO_PASSO`) e o nome de evento como estado em `NOME_DO_PASSO`; o passo novo vai para a
+      LINHA da raia (a altura do primeiro passo dela, não o centro, que muda quando a raia cresce:
+      corrida 22 tinha passos a 115 e 132); a seta entre passos da mesma raia não passeia por outra
+      (`foraDaRaia`); a saída nova de uma decisão pode tomar a ponta da irmã (`trocarPontas`,
+      corrida 21); e o nome da tarefa desce até sair do ícone do tipo (`src/rotas/texto.js`)
+- [x] 7.4 Sugerido ao aluno, no máximo uma vez por turno e no fim dele, em linguagem do processo e
       com o padrão de deixar como está: ordem das raias pelas passagens, prazo da espera, a base
       como depósito de dados, subprocesso quando passar de 10 passos. A política entra numa frase
       curta do prompt estável (o teto é de 5400) e o resto nas descrições das ferramentas.
       Começou: a decisão que volta direto para o passo de antes devolve `voltaSemPasso`, com a
       chamada que põe o passo que falta ("ajusta e volta para a revisão")
-- [ ] 7.5 Ferramenta para o que se sugere: gatilho de evento (tempo, mensagem), evento de borda e
+      Fechado em 05/12: `sugestao` no resultado de quem cria, só com o processo FECHADO (um fim,
+      nenhuma ponta sem saída, nenhum caminho aberto), uma por vez e cada uma uma vez por conversa:
+      o prazo da espera (tarefa de receber sem evento de borda), a ordem das raias (menos setas
+      pulando uma raia inteira, com `ordenar_raias` pronta) e o subprocesso acima de 10 tarefas
+      (este o aluno faz à mão). O depósito de dados ficou no `criar_elemento` + `conectar`. A
+      prova ao vivo achou a sugestão sumindo na fila: `criar_sequencia` chama `criar_elemento` por
+      dentro, e a interna a gastava; agora só o resultado de fora a leva
+- [x] 7.5 Ferramenta para o que se sugere: gatilho de evento (tempo, mensagem), evento de borda e
       depósito de dados. Sem isso, o "tem prazo?" não tem como ser desenhado
-- [ ] 7.6 (começou: `knowledge/da-fala-ao-elemento.md`, 8 trechos) Verbetes novos no acervo, no formato de `knowledge/README.md`: a tradução da fala leiga
+      Fechado em 05/12: `gatilho` (tempo, mensagem, sinal, erro) em todo evento criado; evento de
+      borda com `naBordaDe` e `interrompe` (sem interromper, o prazo que só avisa); `ordenar_raias`
+      (cada raia com o que está nela, num comando). Provado no bpmn-js de verdade: o XML sai com
+      `cancelActivity="false"`, `attachedToRef` e o temporizador. A prova achou o caminho do prazo
+      nascendo colado AO LADO da tarefa (o `autoPlace` põe abaixo, e a linha da raia o puxava de
+      volta), com a seta do prazo voltando por cima da saída da tarefa: agora ele fica abaixo e a
+      raia cresce; e o roteador passou a cobrar qualquer trecho dividido entre setas sem forma em
+      comum (eram 12 px de folga para todas)
+- [x] 7.6 (começou: `knowledge/da-fala-ao-elemento.md`, 8 trechos) Verbetes novos no acervo, no formato de `knowledge/README.md`: a tradução da fala leiga
       para o elemento, nomes de evento, junção e paralelo, depósito de dados, ordem das raias
+      Fechado em 05/12: o trecho `ordem` em `knowledge/pools-e-raias.md`; os outros já estavam em
+      `da-fala-ao-elemento.md`
 - [ ] 7.7 Prova: as corridas do roteiro continuam sem defeito com as famílias novas, e uma descrição
       mais pobre (sem decisões nomeadas, sem papéis) sai legível e com as sugestões certas

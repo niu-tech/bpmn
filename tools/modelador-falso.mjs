@@ -212,6 +212,25 @@ export function criarModeladorFalso({
       });
     },
 
+    /** `resizeLane(raia, caixa, false)`: a raia cresce e as de baixo descem (o `false` do bpmn-js). */
+    resizeLane(raia, caixa) {
+      chamadas.push({ fn: 'resizeLane', id: raia.id, caixa });
+      const fundo = raia.y + raia.height; const dy = caixa.y + caixa.height - fundo;
+      const abaixo = [...mapa.values()].filter((e) => e.type === 'bpmn:Lane' && e !== raia && e.y >= fundo);
+      const antes = { y: raia.y, height: raia.height };
+      Object.assign(raia, { y: caixa.y, height: caixa.height });
+      for (const l of abaixo) l.y += dy;
+      registrar('resizeLane', () => { Object.assign(raia, antes); for (const l of abaixo) l.y -= dy; });
+    },
+
+    moveShape(forma, delta) {
+      chamadas.push({ fn: 'moveShape', id: forma.id, delta });
+      const { x, y } = forma;
+      forma.x = (forma.x ?? 0) + delta.x;
+      forma.y = (forma.y ?? 0) + delta.y;
+      registrar('moveShape', () => { forma.x = x; forma.y = y; });
+    },
+
     alignElements(formas, alinhamento) {
       chamadas.push({ fn: 'alignElements', ids: formas.map((f) => f.id), alinhamento });
       const antes = formas.map((f) => ({ f, x: f.x, y: f.y }));
@@ -330,7 +349,7 @@ export function criarModeladorFalso({
    */
   const elementFactory = {
     createShape(atributos) {
-      chamadas.push({ fn: 'elementFactory.createShape', tipo: atributos.type });
+      chamadas.push({ fn: 'elementFactory.createShape', tipo: atributos.type, gatilho: atributos.eventDefinitionType, cancelActivity: atributos.cancelActivity });
       // ⚠ COM businessObject, porque o bpmn-js cria um (pelo `bpmnFactory`) e e nele que o nome
       // mora. Sem isso o dube dizia que `formaDe(tipo, nome)` nao consegue nomear a forma — e
       // media um produto que nao existe: o de verdade nomeia, e gasta UM comando (T12).
@@ -381,7 +400,9 @@ export function criarModeladorFalso({
     fire(nome, dados) {
       if (nome !== 'autoPlace') return undefined;
       chamadas.push({ fn: 'consulta.vaga', de: dados?.source?.id });
-      return { x: (dados?.source?.x ?? 0) + 180, y: dados?.source?.y ?? 0 };
+      // O caminho de um evento de BORDA, o bpmn-js põe abaixo dele (`getFlowNodePosition`, 80 px).
+      const abaixo = dados?.source?.type === 'bpmn:BoundaryEvent' ? 98 : 0;
+      return { x: (dados?.source?.x ?? 0) + 180, y: (dados?.source?.y ?? 0) + abaixo };
     },
   };
 

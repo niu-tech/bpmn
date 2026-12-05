@@ -21,7 +21,7 @@ const DIRECAO = { r: [1, 0], l: [-1, 0], t: [0, -1], b: [0, 1] };
  * as "voltas longas" do dono). A 0,05, cruzar uma seta vale 800 px, e uma rota limpa de 2.500 px
  * ainda fica abaixo do limiar de defeito (250).
  */
-const PESO = { atravessa: 1000, rotulo: 300, sobrepoe: 300, mesmaPorta: 250, rotuloMovel: 100, rente: 300, foraDoPool: 5000, cruzaSeta: 40, dobra: 10, px: 0.05 };
+const PESO = { atravessa: 1000, rotulo: 300, sobrepoe: 300, mesmaPorta: 250, rotuloMovel: 100, rente: 300, foraDoPool: 5000, foraDaRaia: 100, cruzaSeta: 40, dobra: 10, px: 0.05 };
 
 export const meioDoLado = (c, lado) => ({
   r: { x: c.x + c.width, y: c.y + c.height / 2 },
@@ -65,10 +65,12 @@ export function cruza(a, b, c) {
  * O segmento a→b corre pela BORDA da caixa (até 2 px dela, mais de 10 px junto): a seta vira
  * contorno. Corrida 6 de 04/12: as duas voltas para "Implementar" pelo topo das caixas.
  */
+// Seta a até 5 px da borda lê como a borda da caixa: 4 px acima de "Cadastrar" pareciam colados (corrida 23).
+const RENTE = 5;
 export function rente(a, b, c) {
   const junto = (p, q, ini, fim) => Math.min(Math.max(p, q), fim) - Math.max(Math.min(p, q), ini) > 10;
-  if (a.y === b.y) return (Math.abs(a.y - c.y) <= 2 || Math.abs(a.y - c.y - c.height) <= 2) && junto(a.x, b.x, c.x, c.x + c.width);
-  if (a.x === b.x) return (Math.abs(a.x - c.x) <= 2 || Math.abs(a.x - c.x - c.width) <= 2) && junto(a.y, b.y, c.y, c.y + c.height);
+  if (a.y === b.y) return (Math.abs(a.y - c.y) <= RENTE || Math.abs(a.y - c.y - c.height) <= RENTE) && junto(a.x, b.x, c.x, c.x + c.width);
+  if (a.x === b.x) return (Math.abs(a.x - c.x) <= RENTE || Math.abs(a.x - c.x - c.width) <= RENTE) && junto(a.y, b.y, c.y, c.y + c.height);
   return false;
 }
 
@@ -82,6 +84,18 @@ export function quantoJunto(a, b, c, d) {
 
 const trechos = (pts) => pts.slice(1).map((p, i) => [pts[i], p]);
 const perto = (p, q) => p && q && Math.abs(p.x - q.x) < 4 && Math.abs(p.y - q.y) < 4;
+
+/**
+ * A ponta da seta NA BORDA da forma, com 3 px de folga. Na caixa de lado reto, ponta lá dentro não
+ * vale: a seta saía 10 px para dentro de "Conferir estado", por cima do texto (corrida 25 de 05/12).
+ * No losango e no círculo a borda corta a caixa por dentro (`reta` falso): basta estar perto.
+ */
+export function naBorda(p, f, reta = true) {
+  if (!p || !f) return false;
+  const perto = p.x >= f.x - 3 && p.x <= f.x + f.width + 3 && p.y >= f.y - 3 && p.y <= f.y + f.height + 3;
+  const fundo = p.x > f.x + 3 && p.x < f.x + f.width - 3 && p.y > f.y + 3 && p.y < f.y + f.height - 3;
+  return perto && !(reta && fundo);
+}
 
 /** Um trecho de pé e outro deitado se cruzam no meio dos dois (ponta com ponta não conta). */
 function cruzam([a, b], [c, d]) {
@@ -123,11 +137,27 @@ export function custo(pontos, ctx) {
      * todas as corridas). Saída em cima de uma chegada confunde do mesmo jeito.
      */
     if (perto(s[0], pontos[0]) || perto(s.at(-1), pontos[0])) c += PESO.mesmaPorta;
-    for (const t of ts) for (const o of outros) if (cruzam(t, o)) c += PESO.cruzaSeta;
+    // Duas SAÍDAS da mesma forma que se cruzam leem como respostas trocadas: o "Não" subia e voltava
+    // por cima do "Sim", a 45 px do losango (chamado 2 de 05/12). Entre irmãs, cruzar é defeito.
+    const irma = ctx.origem && naBorda(s[0], ctx.origem, false) && naBorda(pontos[0], ctx.origem, false);
+    for (const t of ts) for (const o of outros) if (cruzam(t, o)) c += irma ? PESO.mesmaPorta : PESO.cruzaSeta;
     const junto = ts.reduce((t, [a, b]) => t + outros.reduce((u, [p, q]) => u + quantoJunto(a, b, p, q), 0), 0);
     const mesmaSaida = s[0] && pontos[0] && s[0].x === pontos[0].x && s[0].y === pontos[0].y;
-    if (junto > (mesmaSaida ? FOLGA + 2 : 12)) c += PESO.sobrepoe + junto;
+    /**
+     * Sem forma em comum, nem 10 px juntos: o trecho dividido lê como junção, "Receber → Cobrar"
+     * quando a seta era do prazo (prova ao vivo de 05/12). Os 12 px de folga ficam para quem chega
+     * ou sai da mesma forma, onde as setas se encontram de verdade.
+     */
+    const parente = [s[0], s.at(-1)].some((p) => [ctx.origem, ctx.destino].some((f) => f && p
+      && p.x >= f.x - 3 && p.x <= f.x + f.width + 3 && p.y >= f.y - 3 && p.y <= f.y + f.height + 3));
+    if (junto > (mesmaSaida ? FOLGA + 2 : parente ? 12 : 2)) c += PESO.sobrepoe + junto;
   }
+  /**
+   * Seta entre dois passos da MESMA raia não passeia por outra: "Retomar → Implementar", as duas na
+   * raia da pessoa, descia até a raia do Claude e voltava para não cruzar duas setas (corrida 22 de
+   * 04/12). A seta lia como uma passagem de trabalho que não existe. Vale mais que dois cruzamentos.
+   */
+  if (ctx.raia && pontos.some((p) => p.y < ctx.raia.y + 2 || p.y > ctx.raia.y + ctx.raia.height - 2)) c += PESO.foraDaRaia;
   if (ctx.pool && pontos.some((p) => !(p.x > ctx.pool.x + 4 && p.x < ctx.pool.x + ctx.pool.width - 4
     && p.y > ctx.pool.y + 4 && p.y < ctx.pool.y + ctx.pool.height - 4))) c += PESO.foraDoPool;
   c += Math.max(0, pontos.length - 2) * PESO.dobra;
@@ -161,6 +191,34 @@ export function candidatas(ctx) {
  */
 /** A rota tem defeito (o mesmo limiar em que `melhorRota` aceita procurar outra). */
 export const temDefeito = (pontos, ctx) => custo(pontos, ctx) >= PESO.mesmaPorta;
+
+/** A candidata mais barata, sem comparar com rota nenhuma. */
+export function rotaMaisBarata(ctx) {
+  let melhor = null; let menor = Infinity;
+  for (const r of candidatas(ctx)) { const v = custo(r, ctx); if (v < menor) { menor = v; melhor = r; } }
+  return melhor;
+}
+
+/**
+ * DUAS SAÍDAS DA MESMA DECISÃO, escolhidas juntas. Quem nasce primeiro pega a ponta mais à mão, e a
+ * segunda fica com o que sobra: em "Todas as tarefas…?" o "Sim" subiu pelo topo até "Validar" e a
+ * volta "Não" para "Implementar" saiu pela direita, contornando o desenho (corrida 21 de 04/12).
+ * Aqui a NOVA escolhe primeiro, sem a irmã, e a irmã escolhe com a nova no lugar; fica a troca só
+ * se as duas juntas custam menos. `nova` e `irma`: `{ pontos, ctx }`, e o `ctx.setas` de cada uma
+ * traz os pontos da outra (o mesmo array).
+ * ponytail: par a par; três saídas que se atrapalham em roda ficam como estão.
+ */
+export function trocarPontas(nova, irma) {
+  const trocar = (ctx, velho, novo) => ({ ...ctx, setas: [...ctx.setas.filter((s) => s !== velho), ...(novo ? [novo] : [])] });
+  const agora = custo(nova.pontos, nova.ctx) + custo(irma.pontos, irma.ctx);
+  const n2 = rotaMaisBarata(trocar(nova.ctx, irma.pontos, null));
+  if (!n2) return null;
+  const ci = trocar(irma.ctx, nova.pontos, n2);
+  const i2 = rotaMaisBarata(ci);
+  if (!i2) return null;
+  const depois = custo(n2, trocar(nova.ctx, irma.pontos, i2)) + custo(i2, ci);
+  return depois + PESO.dobra < agora ? { nova: n2, irma: i2 } : null;
+}
 
 export function melhorRota(base, ctx) {
   const atual = custo(base, ctx);

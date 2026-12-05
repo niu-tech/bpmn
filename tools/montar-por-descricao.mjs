@@ -95,7 +95,12 @@ const CONECTAR = (chave, voz = false) => `
 const TURNO = (texto, quadros = null) => `
   const util = (e) => /^(ws|tool|out)\\./.test(e.key);
   const antes = window.__bpmnAssist.eventos.filter(util).length;
+  const antesTodos = window.__bpmnAssist.eventos.length;
   ${quadros ? `await window.__bpmnAssist.injetarFala(${JSON.stringify(quadros)});` : `
+  // Enviar fica desligado enquanto o tutor pensa: o clique nele nao fazia nada e o turno se perdia
+  // (corrida 24 de 05/12: o turno 4 nunca saiu, e o turno 3 fechou com "pensando…").
+  for (let i = 0; i < 150 && window.__btn('Enviar').disabled; i++) await new Promise((r) => setTimeout(r, 400));
+  if (window.__btn('Enviar').disabled) return { fim: 'Enviar desligado por 60 s: o texto nao saiu', verbos: [], formas: window.__bpmnAssist.desenho.nos.length, fala: '' };
   const ta = document.querySelector('.bpmn-assist__composer textarea');
   ta.value = ${JSON.stringify(texto)};
   ta.dispatchEvent(new Event('input', { bubbles: true }));
@@ -106,7 +111,10 @@ const TURNO = (texto, quadros = null) => `
     const novos = window.__bpmnAssist.eventos.filter(util).slice(antes).map((e) => e.key);
     if (antes + novos.length !== ultimo) { ultimo = antes + novos.length; calmo = 0; continue; }
     calmo++;
-    const fechou = novos.lastIndexOf('ws.turn-complete') > Math.max(novos.lastIndexOf('tool.executando'), novos.lastIndexOf('tool.concluida'));
+    // O fecho e o do APP (\`state.turno-fechado\`), nao o do servidor: o servidor fecha cada volta de
+    // ferramenta, e a fala final pode levar 10 s para comecar (corrida 24: o turno 3 fechou cedo).
+    const todos = window.__bpmnAssist.eventos.slice(antesTodos).map((e) => e.key);
+    const fechou = todos.lastIndexOf('state.turno-fechado') > Math.max(todos.lastIndexOf('tool.executando'), todos.lastIndexOf('tool.concluida'));
     if (fechou && calmo >= 10) { motivo = 'turno fechado'; break; }
     if (calmo >= 100) { motivo = '40 s de silencio sem fecho'; break; }
   }
@@ -139,6 +147,9 @@ const COLHER = `
       // O texto DENTRO da caixa, medido contra o contorno dela: é como "vazou" vira número.
       contorno: caixa(visual && visual.querySelector('rect, circle, polygon')),
       texto: caixa(visual && visual.querySelector('text')),
+      // Linha a linha: o texto inteiro é tão largo quanto a linha mais larga, e o ícone do tipo só
+      // encosta nas primeiras.
+      linhas: visual ? [...visual.querySelectorAll('text tspan')].map(caixa) : [],
     };
   });
   const rotulos = [...document.querySelectorAll('g.djs-shape[data-element-id$="_label"]')].map((n) => ({
@@ -158,7 +169,10 @@ const COLHER = `
     if (!p) return { ...l, pontos: [] };
     const m = p.getScreenCTM(); const total = p.getTotalLength(); const pontos = [];
     for (let s = 0; s <= total; s += 6) { const q = p.getPointAtLength(s); pontos.push([Math.round(q.x * m.a + q.y * m.c + m.e), Math.round(q.x * m.b + q.y * m.d + m.f)]); }
-    return { ...l, pontos };
+    // Os VERTICES exatos: o caminho de clique da seta e' so' M e L (o visivel tem as curvas dos cantos).
+    const d = [...document.querySelectorAll('g.djs-connection[data-element-id="' + l.id + '"] path')].map((x) => x.getAttribute('d') || '').find((x) => /^M[^A-KN-Za-z]*$/.test(x.replace(/\\s/g, '')));
+    const vertices = d ? [...d.matchAll(/(-?[\\d.]+)[ ,]+(-?[\\d.]+)/g)].map(([, a, b]) => [Math.round(+a * m.a + +b * m.c + m.e), Math.round(+a * m.b + +b * m.d + m.f)]) : null;
+    return { ...l, pontos, vertices };
   });
   // O arquivo, pelos botões do próprio produto: o download vira blob, e o blob é lido aqui.
   let pego = null; const orig = URL.createObjectURL;
@@ -182,7 +196,7 @@ const contem = (fora, dentro) => dentro.x >= fora.x && dentro.y >= fora.y && den
 const palavras = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 /** O julgamento. Puro: recebe o que a página colheu e devolve os defeitos, cada um com o porquê. */
-export function julgar({ formas, rotulos, setas }, esperado = {}) {
+export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}) {
   const defeitos = [];
   const nome = (id) => { const f = formas.find((x) => x.id === id); return f ? `${f.nome ?? '(sem nome)'} [${f.tipo}]` : id; };
   const deFluxo = (f) => /Task|Event|Gateway|SubProcess|CallActivity/.test(f.tipo);
@@ -227,6 +241,18 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
   for (const s of seq) {
     if (s.pontos?.length > 1 && (!encosta(s.pontos[0], porId[s.de]) || !encosta(s.pontos.at(-1), porId[s.para]))) {
       defeitos.push({ tipo: 'seta', onde: `${nome(s.de)} -> ${nome(s.para)}`, porque: 'solta: a ponta não encosta na forma' });
+    }
+    // A ponta lá DENTRO da tarefa: a seta passava por cima do texto de "Conferir estado" (corrida 25 de 05/12).
+    // Contra o CONTORNO visivel e pelos vertices exatos: a caixa colhida leva os 5 px da selecao.
+    const fundo = (p, f) => {
+      const c = f?.contorno;
+      if (!p || !c || !/Task|SubProcess|CallActivity/.test(f.tipo)) return false;
+      const F = Math.max(1.5, 0.04 * Math.min(c.w, c.h));
+      return p[0] > c.x + F && p[0] < c.x + c.w - F && p[1] > c.y + F && p[1] < c.y + c.h - F;
+    };
+    const vs = s.vertices?.length > 1 ? s.vertices : s.pontos;
+    if (fundo(vs?.[0], porId[s.de]) || fundo(vs?.at(-1), porId[s.para])) {
+      defeitos.push({ tipo: 'seta', onde: `${nome(s.de)} -> ${nome(s.para)}`, porque: 'a ponta fica dentro da caixa, por cima do texto' });
     }
   }
   for (const s of seq) for (const f of solidas) {
@@ -319,13 +345,52 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
     const colados = seq[i].pontos.filter(([x, y]) => b.has(`${Math.round(x / 4)},${Math.round(y / 4)}`)).length;
     if (colados >= 6) defeitos.push({ tipo: 'seta', onde: `${nome(seq[i].de)} -> ${nome(seq[i].para)}`, porque: `corre por cima de "${nome(seq[j].de)} -> ${nome(seq[j].para)}"` });
   }
+  // JUNCAO FALSA: duas setas SEM forma em comum dividindo um trecho, por pouco que seja, leem como
+  // uma seta so' que se junta ("Receber -> Cobrar" quando a seta era do prazo, prova ao vivo de
+  // 05/12: 10 px). Pelos vertices, porque a amostra de 6 em 6 px nao ve 10 px.
+  const dividem = (a, b) => { let t = 0;
+    for (let i = 1; i < a.length; i++) for (let k = 1; k < b.length; k++) {
+      const [p, q, r, u] = [a[i - 1], a[i], b[k - 1], b[k]];
+      for (const e of [0, 1]) { const o = 1 - e; // e = eixo em que o trecho anda
+        if (Math.abs(p[o] - q[o]) <= 1 && Math.abs(r[o] - u[o]) <= 1 && Math.abs(p[o] - r[o]) <= 2) {
+          t += Math.max(0, Math.min(Math.max(p[e], q[e]), Math.max(r[e], u[e])) - Math.max(Math.min(p[e], q[e]), Math.min(r[e], u[e])));
+        }
+      }
+    }
+    return t; };
+  // SAIDAS DA MESMA FORMA que se cruzam leem como respostas trocadas: o "Nao" subia e voltava por
+  // cima do "Sim", colado no losango (chamado 2 de 05/12). Pelos vertices; entre irmas so'.
+  const trechos = (v) => v.slice(1).map((p, i) => [v[i], p]);
+  const cortam = ([a, b], [c, d]) => {
+    const h1 = a[1] === b[1]; const h2 = c[1] === d[1];
+    if (h1 === h2 || (h1 && a[0] === b[0]) || (h2 && c[0] === d[0])) return false;
+    const [H, V] = h1 ? [[a, b], [c, d]] : [[c, d], [a, b]];
+    const x = V[0][0]; const y = H[0][1];
+    return x > Math.min(H[0][0], H[1][0]) + 1 && x < Math.max(H[0][0], H[1][0]) - 1 && y > Math.min(V[0][1], V[1][1]) + 1 && y < Math.max(V[0][1], V[1][1]) - 1;
+  };
+  for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) {
+    const [a, b] = [seq[i], seq[j]];
+    if (a.de !== b.de || !a.vertices || !b.vertices) continue;
+    if (trechos(a.vertices).some((p) => trechos(b.vertices).some((q) => cortam(p, q)))) {
+      defeitos.push({ tipo: 'seta', onde: `${nome(a.de)} -> ${nome(a.para)}`, porque: `cruza a outra saida, para "${nome(b.para)}"` });
+    }
+  }
+  for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) {
+    const [a, b] = [seq[i], seq[j]];
+    if (!a.vertices || !b.vertices || [a.de, a.para].some((id) => id === b.de || id === b.para)) continue;
+    const px = dividem(a.vertices, b.vertices);
+    if (px > 3) defeitos.push({ tipo: 'seta', onde: `${nome(a.de)} -> ${nome(a.para)}`, porque: `divide ${Math.round(px)} px com "${nome(b.de)} -> ${nome(b.para)}": parece que as duas se juntam` });
+  }
   // Seta RENTE a uma caixa: corre pela borda dela e parece fazer parte do contorno. Na corrida 6
   // de 04/12 as duas voltas para "Implementar" corriam pelo topo das caixas e chegavam no mesmo
   // ponto, e a leitura era UMA linha de "Retomar" ate a decisao (o "caminho confuso" do dono).
   for (const s of seq) for (const f of solidas.filter((x) => /Task|SubProcess|CallActivity/.test(x.tipo) && x.contorno)) {
     const c = f.contorno;
-    const naBorda = s.pontos.filter(([x, y]) => ((Math.abs(y - c.y) <= 2 || Math.abs(y - c.y - c.h) <= 2) && x > c.x + 3 && x < c.x + c.w - 3)
-      || ((Math.abs(x - c.x) <= 2 || Math.abs(x - c.x - c.w) <= 2) && y > c.y + 3 && y < c.y + c.h - 3)).length;
+    // 5 px do MODELO, na escala da tela (a tarefa tem 100 de largura): 2 px de tela eram 6 no
+    // --arquivo e 2 na corrida, e 4 px acima de "Cadastrar" (corrida 23) so' apareciam num dos dois.
+    const R = Math.max(2, 5 * c.w / 100);
+    const naBorda = s.pontos.filter(([x, y]) => ((Math.abs(y - c.y) <= R || Math.abs(y - c.y - c.h) <= R) && x > c.x + 3 && x < c.x + c.w - 3)
+      || ((Math.abs(x - c.x) <= R || Math.abs(x - c.x - c.w) <= R) && y > c.y + 3 && y < c.y + c.h - 3)).length;
     if (naBorda >= 3) defeitos.push({ tipo: 'rente', onde: `${nome(s.de)} -> ${nome(s.para)}`, porque: `corre pela borda de "${nome(f.id)}"` });
   }
   // A mesma raia duas vezes no pool (corrida 6 de 04/12: "Claude" e "Claude", uma vazia).
@@ -342,6 +407,72 @@ export function julgar({ formas, rotulos, setas }, esperado = {}) {
         defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: `a seta "${nome(s.de)} -> ${nome(s.para)}" passa por cima` });
       }
     }
+  }
+
+  // ---- 7.2: o que um leitor que nao conhece BPMN tropeca (research-boas-praticas.md) ----
+  // NOME: evento diz o estado alcancado ("Task recebida"); a decisao, uma pergunta; a tarefa,
+  // verbo no infinitivo. O inicio sem nome estava em TODAS as corridas, inclusive as de 0 defeito.
+  for (const f of nos.filter((x) => /Event$/.test(x.tipo) && !/Boundary/.test(x.tipo) && !x.nome)) {
+    defeitos.push({ tipo: 'nome', onde: nome(f.id), porque: 'evento sem nome: o leitor nao sabe o que comeca ou termina aqui' });
+  }
+  for (const f of nos.filter((x) => /Gateway/.test(x.tipo) && !/Parallel/.test(x.tipo) && x.nome && seq.filter((s) => s.de === x.id).length >= 2)) {
+    if (!/\?\s*$/.test(f.nome)) defeitos.push({ tipo: 'nome', onde: nome(f.id), porque: 'a decisao nao esta escrita como pergunta (sem "?")' });
+  }
+  for (const f of nos.filter((x) => /Task/.test(x.tipo) && x.nome)) {
+    if (!/(ar|er|ir|or)$/.test(palavras(f.nome)[0] ?? '')) defeitos.push({ tipo: 'nome', onde: nome(f.id), porque: 'a tarefa nao comeca com verbo no infinitivo' });
+  }
+  // TIPO de tarefa pela frase: "sem ninguem pedir" e' servico, e o roteiro diz quais.
+  for (const [tipo, trechos] of Object.entries(esperado.tipoDe ?? {})) for (const trecho of trechos) {
+    const f = achar(trecho);
+    if (f && f.tipo !== tipo) defeitos.push({ tipo: 'tipo', onde: nome(f.id), porque: `e' ${f.tipo}, e a frase pede ${tipo}` });
+  }
+  // TEXTO no icone do tipo: o canto de cima da caixa (o bpmn-js desenha o icone ali, ~30 px).
+  for (const f of nos.filter((x) => /^(User|Service|Manual|Send|Receive|Script|BusinessRule)Task$/.test(x.tipo) && x.contorno)) {
+    const c = f.contorno; const canto = { x: c.x, y: c.y, w: c.w * 0.3, h: c.h * 0.375 };
+    const linhas = f.linhas?.length ? f.linhas : [f.texto];
+    if (linhas.some((l) => l && toca(canto, l, 1))) defeitos.push({ tipo: 'texto', onde: nome(f.id), porque: 'o nome encosta no icone do tipo' });
+  }
+  // ALINHAMENTO: dois passos ligados na mesma raia, QUASE na mesma altura, leem como linha torta.
+  const raiaDoNo = (f) => { if (!f.caixa) return null; const cy = f.caixa.y + f.caixa.h / 2; const cx = f.caixa.x + f.caixa.w / 2;
+    return formas.find((l) => l.tipo === 'Lane' && l.caixa && cy >= l.caixa.y && cy <= l.caixa.y + l.caixa.h && cx >= l.caixa.x && cx <= l.caixa.x + l.caixa.w)?.id ?? null; };
+  for (const s of seq) {
+    const a = formas.find((f) => f.id === s.de); const b = formas.find((f) => f.id === s.para);
+    if (!a?.caixa || !b?.caixa || raiaDoNo(a) !== raiaDoNo(b)) continue;
+    const dy = Math.abs(a.caixa.y + a.caixa.h / 2 - (b.caixa.y + b.caixa.h / 2));
+    if (dy > 2 && dy < 18) defeitos.push({ tipo: 'alinhamento', onde: `${nome(a.id)} -> ${nome(b.id)}`, porque: `quase na mesma linha (${Math.round(dy)} px de diferenca)` });
+  }
+  // JUNCAO: o paralelo que abre fecha num paralelo; fechar num exclusivo ou numa tarefa nao espera
+  // os caminhos (L6 e L7). O primeiro no que todos os ramos alcancam e' a juncao.
+  for (const g of nos.filter((x) => /Parallel/.test(x.tipo) && seq.filter((s) => s.de === x.id).length >= 2)) {
+    const ramos = seq.filter((s) => s.de === g.id).map((s) => { const v = depois({ id: s.para }); v.add(s.para); return v; });
+    const comum = [...ramos[0]].filter((id) => id !== g.id && ramos.every((r) => r.has(id)));
+    const dist = (id) => { let d = 0; let nivel = new Set([g.id]); const visto = new Set();
+      while (nivel.size && d < 200) { if (nivel.has(id)) return d; for (const n of nivel) visto.add(n); nivel = new Set(seq.filter((s) => nivel.has(s.de) && !visto.has(s.para)).map((s) => s.para)); d++; } return Infinity; };
+    const juncao = comum.sort((x, y) => dist(x) - dist(y))[0];
+    const j = juncao && formas.find((f) => f.id === juncao);
+    if (j && !/Parallel/.test(j.tipo)) defeitos.push({ tipo: 'juncao', onde: nome(g.id), porque: `os caminhos em paralelo se juntam em "${nome(j.id)}", que nao espera todos` });
+  }
+  // DITO E NAO DESENHADO: o tutor fala de um passo que nao esta no desenho. Na corrida por voz 3
+  // ele disse "Adicionei a revisao do Tech Lead" sem criar "Revisar": o aluno acredita no que ouve.
+  // Pelo radical do passo esperado (revisar -> "revis") e pelo nome entre aspas com verbo no infinitivo.
+  const falas = mensagens.filter((m) => m.role !== 'user').map((m) => String(m.text ?? ''));
+  const semAcento = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  for (const trecho of Object.values(esperado.raiaDe ?? {}).flat()) {
+    if (achar(trecho)) continue;
+    const radical = palavras(trecho)[0]?.slice(0, 5);
+    const quem = radical && falas.find((t) => new RegExp(`(^|[^a-z])${radical}`).test(semAcento(t)));
+    if (quem) defeitos.push({ tipo: 'dito', onde: `"${trecho}"`, porque: `o tutor disse "${quem.slice(0, 90)}" e o passo nao esta no desenho` });
+  }
+  for (const t of falas.filter((x) => !/remov|apag|tirei|troquei|renome|desfiz/i.test(x))) {
+    for (const [, q] of t.matchAll(/["“]([^"”]{4,80})["”]/g)) {
+      if (!/(ar|er|ir|or)$/.test(palavras(q)[0] ?? '') || achar(q)) continue;
+      defeitos.push({ tipo: 'dito', onde: `"${q}"`, porque: 'o tutor falou desse passo e ele nao esta no desenho' });
+    }
+  }
+
+  // SUGESTAO (7.4): o que muda o significado o tutor sugere, no fim; o roteiro diz o que esperar.
+  for (const re of esperado.sugere ?? []) {
+    if (!falas.some((t) => new RegExp(re, 'i').test(semAcento(t)))) defeitos.push({ tipo: 'sugestao', onde: `/${re}/`, porque: 'o tutor nao sugeriu' });
   }
 
   const conta = (re) => nos.filter((f) => re.test(f.tipo)).length;
@@ -361,7 +492,7 @@ function autoteste() {
   const f = (id, tipo, nome, caixa) => ({ id, tipo, nome, caixa, conteiner: false, contorno: null, texto: null });
   const s = (id, de, para, nome = null, pontos = []) => ({ id, tipo: 'SequenceFlow', de, para, nome, pontos });
   const limpo = {
-    formas: [f('i', 'StartEvent', null, cx(0, 20, 36, 36)), f('a', 'Task', 'Conferir', cx(100, 0)), f('g', 'ExclusiveGateway', 'Ok?', cx(260, 15, 50, 50)),
+    formas: [f('i', 'StartEvent', 'Pedido recebido', cx(0, 20, 36, 36)), f('a', 'Task', 'Conferir', cx(100, 0)), f('g', 'ExclusiveGateway', 'Ok?', cx(260, 15, 50, 50)),
       f('b', 'Task', 'Corrigir', cx(400, 200)), f('e', 'EndEvent', 'Fim', cx(600, 20, 36, 36))],
     rotulos: [],
     setas: [s('1', 'i', 'a'), s('2', 'a', 'g'), s('3', 'g', 'e', 'Sim'), s('4', 'g', 'b', 'Não'), s('5', 'b', 'a')],
@@ -393,6 +524,28 @@ function autoteste() {
   dobrada.formas.push(f('a2', 'Task', 'conferir', cx(100, 300)));
   dobrada.setas.push(s('9', 'b', 'a2'), s('10', 'a2', 'e'));
   ok(tipos(dobrada) === 'repetida', `tarefa repetida acusou: ${tipos(dobrada)}`);
+  // 7.2: inicio sem nome, e o passo que o tutor diz e nao desenhou (corrida por voz 3).
+  const semNome = structuredClone(limpo); semNome.formas[0].nome = null;
+  ok(tipos(semNome) === 'nome', `inicio sem nome acusou: ${tipos(semNome)}`);
+  const falou = { ...structuredClone(limpo), mensagens: [{ role: 'model', text: 'Criei "Arquivar o pedido" no fim.' }] };
+  ok(tipos(falou) === 'dito', `passo dito e nao desenhado acusou: ${tipos(falou)}`);
+  // Duas setas sem forma em comum dividindo 10 px leem como juncao (05/12); cruzar nao e' dividir.
+  const junta = structuredClone(limpo);
+  junta.formas.push(f('x1', 'Task', 'Avisar', cx(100, 400)), f('x2', 'Task', 'Arquivar', cx(400, 400)), f('y1', 'Task', 'Medir', cx(250, 250)), f('y2', 'Task', 'Pesar', cx(250, 520)));
+  junta.setas.push(s('11', 'x1', 'x2'), s('12', 'x2', 'e'), s('13', 'i', 'x1'), s('14', 'y1', 'y2'), s('15', 'i', 'y1'), s('16', 'y2', 'e'));
+  const v = (id, vs) => { junta.setas.find((x) => x.id === id).vertices = vs; };
+  v('11', [[200, 440], [400, 440]]);
+  v('14', [[300, 330], [300, 440], [310, 440], [310, 520]]);
+  ok(tipos(junta) === 'seta', `setas dividindo 10 px acusou: ${tipos(junta)}`);
+  v('14', [[300, 330], [300, 520]]);
+  ok(tipos(junta) === '', `setas que so' se cruzam acusou: ${tipos(junta)}`);
+  // As duas saidas do MESMO gateway se cruzando: o "Nao" sobe e desce por cima do "Sim" (chamado 2).
+  const irmas = structuredClone(limpo);
+  irmas.setas[2].vertices = [[310, 40], [600, 40]];
+  irmas.setas[3].vertices = [[285, 15], [285, 5], [350, 5], [350, 240], [400, 240]];
+  ok(tipos(irmas) === 'seta', `saidas irmas cruzando acusou: ${tipos(irmas)}`);
+  irmas.setas[3].vertices = [[285, 65], [285, 240], [400, 240]];
+  ok(tipos(irmas) === '', `saidas irmas que nao se cruzam acusou: ${tipos(irmas)}`);
   console.log('autoteste ok: o juiz ve gateway sem resposta, enchimento, ponta solta e seta atravessando.');
 }
 

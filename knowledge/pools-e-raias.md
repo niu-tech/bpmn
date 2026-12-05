@@ -27,3 +27,15 @@ organiza a leitura e atribui responsabilidade — mas **não** muda a semântica
 de sequência atravessa raias normalmente, porque continua dentro do mesmo processo. Se a divisão
 que você quer desenhar troca mensagens com a outra, ela não é raia: é outro pool.
 <!-- /chunk -->
+
+<!-- chunk:ordem -->
+Localizador: Raias › a ordem das raias
+Citação: [fonte:pools-e-raias:ordem]
+
+A ordem das raias não muda o processo, mas muda a leitura. Raias que passam muito trabalho uma
+para a outra ficam vizinhas, e a seta que pula uma raia inteira (do primeiro papel para o último,
+por cima do do meio) é a que mais confunde. Para escolher, conte as passagens: cada seta que troca
+de raia é uma passagem entre aqueles dois papéis. Quem começa o processo costuma ficar em cima. É
+uma sugestão, não uma regra: se a pessoa prefere a ordem dela (a hierarquia, o organograma), fica
+a dela.
+<!-- /chunk -->

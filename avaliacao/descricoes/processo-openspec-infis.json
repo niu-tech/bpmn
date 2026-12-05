@@ -90,6 +90,11 @@
         "Retomar",
         "Abrir OpenSpec"
       ]
-    ]
+    ],
+    "tipoDe": {
+      "ServiceTask": [
+        "Registrar andamento"
+      ]
+    }
   }
 }

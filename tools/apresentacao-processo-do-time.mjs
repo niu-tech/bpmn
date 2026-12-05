@@ -1,149 +1,222 @@
-// Gera openspec/apresentacoes/processo-do-time.html a partir do desenho da corrida 3.
-// Uso (na raiz do bpmn): node <este arquivo> artifacts/descricao/corrida-3
+// Gera openspec/apresentacoes/processo-do-time.html a partir de um desenho do tutor (diagrama.svg + .bpmn).
+// Uso (na raiz do bpmn): node tools/apresentacao-processo-do-time.mjs artifacts/descricao/corrida-N
+//
+// 5.5 refeita (05/12). A primeira foi reprovada pelo dono: "Sim" e "Não" confusos, o caminho difícil de
+// seguir e a interface fraca. Agora as paradas saem do PRÓPRIO desenho (ordem na tela, raia, respostas),
+// a tela aproxima cada parada, e numa decisão cada resposta é um botão com a cor da sua seta.
 import { readFileSync, writeFileSync } from 'node:fs';
-const dir = process.argv[2];
-const svg = readFileSync(`${dir}/diagrama.svg`, 'utf8').replace(/^[\s\S]*?(<svg)/, '$1');
-const bpmn = readFileSync(`${dir}/diagrama.bpmn`, 'utf8');
-const id = {};
-for (const m of bpmn.matchAll(/<bpmn:\w+ id="([^"]+)"(?: name="([^"]*)")?/g)) if (m[2]) id[m[2]] = m[1];
-const saidas = (el) => [...bpmn.matchAll(/<bpmn:sequenceFlow id="([^"]+)"[^>]*sourceRef="([^"]+)"/g)].filter((m) => m[2] === el).map((m) => m[1]);
-const ach = (nome) => { const k = Object.keys(id).find((n) => n.startsWith(nome)); if (!k) throw new Error(nome); return id[k]; };
 
-const P = 'Pessoa do time', C = 'Claude', T = 'Tech lead', D = 'Decisão';
-const paradas = [
-  ['1', P, 'Receber task e pegar projeto', 'O trabalho começa como hoje, pelo item no board. Nada muda para quem pega a task.'],
-  ['2', C, 'Conferir estado das specs do projeto', 'Ao começar, o Claude mostra o que está aberto no projeto, os últimos registros e o que ficou pendente. Ninguém pede: acontece.'],
-  ['?', D, 'Projeto já está na base', 'Se não está, o Claude cadastra antes de seguir. Se já está, segue direto para a próxima pergunta.', true],
-  ['3', C, 'Cadastrar projeto na base', 'Cria a página do projeto. Se ele é anterior às specs, registra o que se sabe dele hoje: é o marco zero, sem documentar o projeto inteiro.'],
-  ['?', D, 'Mudança nova', 'Mudança nova começa uma spec. Se não é nova, a pessoa retoma a que já está aberta.', true],
-  ['4', P, 'Abrir a OpenSpec', 'A pessoa abre a OpenSpec no repositório do projeto, como já se faz. A norma continua morando no repositório.'],
-  ['5', C, 'Acrescentar a spec na base', 'Na mesma conversa, o Claude põe a spec na base com a nota da mudança. A partir daí ela aparece entre as abertas.'],
-  ['6', P, 'Retomar a spec', 'A base mostra onde a spec parou: tarefas feitas, registros e pendências.'],
-  ['7', P, 'Implementar as tarefas', 'O trabalho de sempre, no repositório do projeto. Os dois caminhos de antes chegam aqui.'],
-  ['8', C, 'Registrar o andamento', 'A cada entrega o Claude registra, com a identidade de quem fez. Um registro por entrega, nunca por mensagem. Se o envio falha, fica pendente e ele avisa.'],
-  ['?', D, 'Todas as tarefas foram concluídas', 'Se não, volta a implementar. Se sim, segue para validar.', true],
-  ['9', P, 'Validar a spec e abrir o PR', 'Verificar é um estado próprio da spec: tarefa marcada não vira aceite. O código e a revisão continuam no PR.'],
-  ['10', P, 'Lançar no Azure Boards', 'O lançamento leva o link da spec, e a base guarda o link do item e do PR. Só links: nada é copiado de um lado para o outro.'],
-  ['11', T, 'Revisar a entrega', 'Quem aceita revisa. Quem aceita em cada projeto ainda é uma decisão do piloto; aqui, o tech lead.'],
-  ['?', D, 'Foi aceita', 'Se não, a pessoa ajusta e a entrega volta para a revisão. Se sim, a spec é arquivada.', true],
-  ['12', P, 'Ajustar o que foi pedido', 'O retorno de quem revisou também entra como registro.'],
-  ['13', C, 'Arquivar a spec', 'O Claude arquiva a spec e registra o fechamento: ela passa de aberta para feita, e o histórico do projeto fica completo.', false, 'Registrar o fechamento'],
-].map(([n, quem, nome, texto, decisao, junto]) => {
-  const el = ach(nome);
-  const ids = [el, ...(decisao ? saidas(el) : [])];
-  if (junto) ids.push(ach(junto), ach('Mudança documentada'));
-  if (n === '1') ids.push('StartEvent_1', ...saidas('StartEvent_1'));
-  return { n, quem, nome: Object.keys(id).find((k) => id[k] === el), texto, ids };
+const dir = process.argv[2];
+if (!dir) { console.error('uso: node tools/apresentacao-processo-do-time.mjs <pasta da corrida>'); process.exit(2); }
+const svg = readFileSync(`${dir}/diagrama.svg`, 'utf8').replace(/^[\s\S]*?(<svg)/, '$1');
+const xml = readFileSync(`${dir}/diagrama.bpmn`, 'utf8');
+
+const texto = (s) => String(s ?? '').replace(/&#10;/g, ' ').replace(/&#34;|&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const attr = (tag, a) => { const m = new RegExp(`\\s${a}="([^"]*)"`).exec(tag); return m ? texto(m[1]) : null; };
+const nos = new Map();
+for (const [tag, tipo] of xml.matchAll(/<bpmn:(\w+(?:Task|Event|Gateway)|task)\s[^>]*>/g)) nos.set(attr(tag, 'id'), { id: attr(tag, 'id'), tipo, nome: attr(tag, 'name') ?? '' });
+const setas = [...xml.matchAll(/<bpmn:sequenceFlow\s[^>]*>/g)].map(([t]) => ({ id: attr(t, 'id'), nome: attr(t, 'name') ?? '', de: attr(t, 'sourceRef'), para: attr(t, 'targetRef') }));
+const caixa = {};
+for (const [, el, x, y, w, h] of xml.matchAll(/bpmnElement="([^"]+)"[^>]*>\s*<dc:Bounds x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)) caixa[el] = { x: +x, y: +y, w: +w, h: +h };
+const raias = [...xml.matchAll(/<bpmn:lane\s([^>]*)>([\s\S]*?)<\/bpmn:lane>/g)].map(([, a, corpo]) => ({ nome: attr(` ${a}`, 'name'), nos: [...corpo.matchAll(/<bpmn:flowNodeRef>([^<]+)</g)].map((m) => m[1]), y: 0 }));
+for (const r of raias) r.y = Math.min(...r.nos.map((id) => caixa[id]?.y ?? Infinity));
+raias.sort((a, b) => a.y - b.y);
+const raiaDe = (id) => raias.find((r) => r.nos.includes(id))?.nome ?? '';
+
+// O que cada parada quer dizer ao time. Pelo começo do nome: o desenho muda de corrida para corrida.
+const TEXTOS = [
+  [/recebida/i, 'A task chega pelo board, como hoje. É daqui que o caminho parte.'],
+  [/^receber task/i, 'O trabalho começa como hoje, pelo item no board. Nada muda para quem pega a task.'],
+  [/^conferir estado/i, 'Ao começar, o Claude mostra o que está aberto no projeto, os últimos registros e o que ficou pendente. Ninguém pede: acontece.'],
+  [/^projeto j[aá] est[aá]/i, 'A base precisa conhecer o projeto antes da primeira spec.'],
+  [/^cadastrar projeto/i, 'Cria a página do projeto. Se ele é anterior às specs, registra o que se sabe dele hoje: é o marco zero, sem documentar o projeto inteiro.'],
+  [/mudan[cç]a nova/i, 'Mudança nova começa uma spec; se não é nova, a spec já existe e é só retomar.'],
+  [/^abrir (a )?open ?spec/i, 'A pessoa abre a OpenSpec no repositório do projeto, como já se faz. A norma continua morando no repositório.'],
+  [/^acrescentar/i, 'Na mesma conversa, o Claude põe a spec na base com a nota da mudança. A partir daí ela aparece entre as abertas.'],
+  [/^retomar/i, 'A base mostra onde a spec parou: tarefas feitas, registros e pendências.'],
+  [/^implementar/i, 'O trabalho de sempre, no repositório do projeto. Os dois caminhos de antes chegam aqui.'],
+  [/^registrar (o )?andamento/i, 'A cada entrega o Claude registra, com a identidade de quem fez. Um registro por entrega, nunca por mensagem. Se o envio falha, fica pendente e ele avisa.'],
+  [/^todas as tarefas/i, 'Enquanto falta tarefa, o trabalho volta para a implementação.'],
+  [/^validar/i, 'Verificar é um estado próprio da spec: tarefa marcada não vira aceite. O código e a revisão continuam no PR.'],
+  [/^lan[cç]ar/i, 'O lançamento leva o link da spec, e a base guarda o link do item e do PR. Só links: nada é copiado de um lado para o outro.'],
+  [/^revisar/i, 'Quem aceita revisa. Quem aceita em cada projeto ainda é uma decisão do piloto; aqui, o tech lead.'],
+  [/^foi aceita/i, 'A revisão decide se a entrega fecha ou volta.'],
+  [/^ajustar/i, 'O retorno de quem revisou também entra como registro, e a entrega volta para a revisão.'],
+  [/^arquivar/i, 'O Claude arquiva a spec: ela passa de aberta para feita.'],
+  [/^registrar (o )?fechamento/i, 'O fechamento entra na base, e o histórico do projeto fica completo.'],
+  [/documentad/i, 'A mudança termina documentada: spec arquivada, registros na base e os links do item e do PR.'],
+];
+const explicar = (nome) => TEXTOS.find(([re]) => re.test(nome))?.[1] ?? '';
+
+const sai = (id) => setas.filter((s) => s.de === id);
+const decide = (n) => /Gateway/i.test(n.tipo) && sai(n.id).length >= 2;
+const paradas = [...nos.values()].filter((n) => caixa[n.id] && (/task|Event$/i.test(n.tipo) || decide(n)) && !/boundary/i.test(n.tipo))
+  .sort((a, b) => caixa[a.id].x - caixa[b.id].x || caixa[a.id].y - caixa[b.id].y);
+let conta = 0;
+const P = paradas.map((n) => {
+  const tipo = /startevent/i.test(n.tipo) ? 'inicio' : /endevent/i.test(n.tipo) ? 'fim' : decide(n) ? 'decisao' : 'passo';
+  return { id: n.id, tipo, n: tipo === 'passo' ? String(++conta) : tipo === 'decisao' ? '?' : '', nome: n.nome || (tipo === 'inicio' ? 'Início' : 'Fim'), quem: raiaDe(n.id), texto: explicar(n.nome), caixa: caixa[n.id] };
 });
+const indice = (id) => { // a parada onde uma seta chega: segue por junções sem nome até achar uma
+  for (let k = 0, at = id; k < 10; k++) { const i = P.findIndex((p) => p.id === at); if (i >= 0) return i; at = sai(at)[0]?.para; } return -1;
+};
+for (const p of P) {
+  p.setas = sai(p.id).map((s) => s.id);
+  p.vai = sai(p.id).map((s) => indice(s.para)).filter((k) => k >= 0);
+  if (p.tipo === 'decisao') p.respostas = sai(p.id).map((s) => ({ seta: s.id, rotulo: s.nome || 'Segue', para: indice(s.para), cor: /^sim\b/i.test(s.nome) ? 'sim' : /^n[aã]o\b/i.test(s.nome) ? 'nao' : 'outra' }));
+}
+const quem = raias.map((r) => r.nome);
+const [, vx, vy, vw, vh] = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg) ?? [];
 
 const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Processo do time com a base</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: material para apresentar ao time, sóbrio e exato
-   IDEA o mapa do processo impresso numa folha, percorrido parada por parada como num treinamento
-   PICTURE o próprio BPMN, grande, com a parada atual acesa em menta e o resto apagado
-   COLOUR branco e preto, um campo de menta #b8f5d0 para a parada; à noite, preto com menta como tinta
+/* VOICE work: material para o time ver junto, numa reunião, sem saber BPMN
+   IDEA a folha de datasheet de um processo: o desenho exato, percorrido parada por parada
+   PICTURE o próprio BPMN, aproximado na parada atual; numa decisão, as setas de cada resposta acesas na cor dela
+   COLOUR faixa cobalto #1240e0, folha branca, zonas #eef2ff; Sim em verde #0a7d3b, Não em vermelho #c92a2a
    TYPE Space Grotesk 700 + Inter
-   LAYOUT título no alto, a folha do diagrama na largura toda, embaixo o campo de menta com a parada e a lista; no celular, empilha */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0c);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#555,#a8a8a8);--rule:light-dark(#e3e3e3,#2a2a2a);--mint:#b8f5d0;--mintInk:#0b2a18}
+   LAYOUT faixa do título, o desenho na largura toda, embaixo a parada (esquerda) e o caminho inteiro (direita); no celular, empilha */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0d0f14,#eef0f6);--mut:light-dark(#4a5060,#a9afc0);--zona:light-dark(#eef2ff,#151b33);--rule:light-dark(#dfe3ee,#262d46);--cob:#1240e0;--sim:#0a7d3b;--nao:#c92a2a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
-h1{font:700 clamp(30px,4vw,46px)/1.05 'Space Grotesk',system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance;max-width:22em}
-.lede{margin:0;max-width:62em;color:var(--mut)}
-.lede b{color:var(--ink);font-weight:600}
-.folha{position:relative;background:#fff;border-block:1px solid var(--rule)}
-.rolo{overflow-x:auto;overflow-y:hidden;scroll-behavior:smooth;padding:8px 0}
-.rolo svg{display:block;height:clamp(260px,56vh,640px);width:auto;max-width:none}
-:fullscreen body,:fullscreen{background:var(--bg)}
-.folha.toda .rolo svg{width:100%;height:auto}
-.ferr{position:absolute;right:max(4vw,16px);top:10px;display:flex;gap:8px}
-button{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #111;background:#fff;color:#111;cursor:pointer}
-button:hover{background:#f1f1f1}
-button:focus-visible{outline:3px solid #0b8a4a;outline-offset:2px}
-.apaga [data-element-id].no{opacity:.22;transition:opacity .25s}
-.apaga [data-element-id].on{opacity:1}
-#folha .djs-shape.on>.djs-visual>rect,#folha .djs-shape.on>.djs-visual>polygon,#folha .djs-shape.on>.djs-visual>circle{fill:var(--mint)!important;fill-opacity:1!important;stroke:#111!important;stroke-width:3px!important}
-#folha .djs-connection.on>.djs-visual>path{stroke:#111!important;stroke-width:3px!important}
-.painel{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0}
-.parada{background:var(--mint);color:var(--mintInk);padding:clamp(20px,3vw,36px) max(4vw,16px);display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;align-content:start}
-.num{font:700 clamp(48px,7vw,84px)/1 'Space Grotesk',system-ui,sans-serif;grid-row:span 3}
-.quem{font-weight:600}
-.parada h2{font:700 clamp(22px,2.6vw,30px)/1.15 'Space Grotesk',system-ui,sans-serif;margin:0}
-.parada p{margin:6px 0 0;font-size:17px;max-width:36em}
-.passa{grid-column:1/-1;display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
-.passa button{border-color:var(--mintInk);background:transparent;color:var(--mintInk)}
-.passa button:hover{background:#a3ebbf}
-.passa span{align-self:center;font-size:14px}
-.lista{padding:clamp(16px,2.4vw,28px) max(4vw,16px);margin:0;list-style:none;columns:2 16em;column-gap:28px}
-.lista li{break-inside:avoid}
-.lista button{all:unset;cursor:pointer;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:8px;padding:7px 6px;border-radius:6px;width:100%;box-sizing:border-box}
-.lista button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-.lista button:focus-visible{outline:3px solid #0b8a4a}
-.lista button[aria-current=true]{background:color-mix(in srgb,var(--mint) 70%,transparent);color:#111}
-.lista b{font-family:'Space Grotesk',system-ui,sans-serif;text-align:right}
-.lista small{display:block;color:var(--mut);font-size:13px}
-.lista button[aria-current=true] small{color:#333}
-.nota{padding:14px max(4vw,16px) 28px;color:var(--mut);font-size:14px;border-top:1px solid var(--rule);margin:0}
-@media(max-width:600px){.rolo svg{height:300px}}
-@media(max-width:760px){.painel{grid-template-columns:minmax(0,1fr)}.ferr{position:static;padding:8px 16px 0;justify-content:flex-end}}
-@media(prefers-reduced-motion:reduce){.rolo{scroll-behavior:auto}.apaga [data-element-id].no{transition:none}}
+.faixa{background:var(--cob);color:#fff;padding:18px max(4vw,16px);display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+h1{font:700 clamp(26px,3.4vw,40px)/1.05 'Space Grotesk',system-ui,sans-serif;letter-spacing:-.02em;margin:0;max-width:20em}
+.faixa p{margin:6px 0 0;max-width:46em;color:#dbe3ff}
+.ferr{display:flex;gap:8px;flex-wrap:wrap}
+button{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+.faixa button:hover{background:#2b56ec}
+.folha{background:#fff;border-bottom:1px solid var(--rule);height:clamp(300px,52vh,560px);position:relative}
+.folha svg{position:absolute;inset:0;width:100%;height:100%}
+.folha [data-element-id]{transition:opacity .25s}
+.folha .apagado{opacity:.2}
+.folha .aceso>.djs-visual>rect,.folha .aceso>.djs-visual>polygon,.folha .aceso>.djs-visual>circle{stroke:var(--cob)!important;stroke-width:4px!important;fill:#e3eaff!important}
+.folha .sim>.djs-visual>path{stroke:var(--sim)!important;stroke-width:4px!important}
+.folha .nao>.djs-visual>path{stroke:var(--nao)!important;stroke-width:4px!important}
+.folha .outra>.djs-visual>path,.folha .segue>.djs-visual>path{stroke:var(--cob)!important;stroke-width:3px!important}
+.folha .sim>.djs-visual text{fill:var(--sim)!important;font-weight:700}
+.folha .nao>.djs-visual text{fill:var(--nao)!important;font-weight:700}
+.painel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--rule)}
+.parada{background:var(--zona);padding:clamp(20px,3vw,34px) max(4vw,16px)}
+.topo{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.num{font:700 clamp(44px,6vw,72px)/1 'Space Grotesk',system-ui,sans-serif;color:var(--cob)}
+.chip{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.chip i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.parada h2{font:700 clamp(22px,2.6vw,30px)/1.15 'Space Grotesk',system-ui,sans-serif;margin:8px 0 0}
+.parada p{margin:8px 0 0;font-size:17px;max-width:36em}
+.respostas{display:grid;gap:10px;margin-top:18px}
+.resp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;text-align:left;min-height:56px;padding:8px 16px;border-width:2px;background:var(--bg)}
+.resp b{font:700 20px 'Space Grotesk',system-ui,sans-serif}
+.resp.sim{border-color:var(--sim)}.resp.sim b{color:var(--sim)}
+.resp.nao{border-color:var(--nao)}.resp.nao b{color:var(--nao)}
+.resp.outra{border-color:var(--cob)}.resp.outra b{color:var(--cob)}
+.resp:hover{background:var(--zona)}
+.passa{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap;align-items:center}
+.passa span{color:var(--mut);font-size:14px}
+.caminho{padding:clamp(16px,2.4vw,28px) max(4vw,16px);margin:0;list-style:none}
+.caminho h3{font:700 18px 'Space Grotesk',system-ui,sans-serif;margin:0 0 8px}
+.caminho ol{list-style:none;margin:0;padding:0;columns:2 15em;column-gap:24px}
+.caminho li{break-inside:avoid;padding:2px 0}
+.ir{all:unset;cursor:pointer;display:grid;grid-template-columns:2em minmax(0,1fr);gap:8px;padding:5px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.ir:hover{background:var(--zona)}
+.ir:focus-visible{outline:3px solid var(--cob)}
+.ir[aria-current=true]{background:var(--cob);color:#fff}
+.ir b{font-family:'Space Grotesk',system-ui,sans-serif;text-align:right;color:var(--cob)}
+.ir[aria-current=true] b{color:#fff}
+.ir small{display:block;font-size:13px;color:var(--mut)}
+.ir[aria-current=true] small{color:#dbe3ff}
+.mini{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin:2px 0 4px 2.6em}
+.mini .sim{color:var(--sim);font-weight:600}.mini .nao{color:var(--nao);font-weight:600}.mini .outra{color:var(--cob);font-weight:600}
+.nota{padding:14px max(4vw,16px) 28px;color:var(--mut);font-size:14px;margin:0}
+@media(max-width:760px){.painel{grid-template-columns:minmax(0,1fr)}.folha{height:clamp(220px,62vw,420px)}}
+@media(prefers-reduced-motion:reduce){.folha [data-element-id]{transition:none}}
 </style></head><body>
-<header class="band">
-<h1>Como o time trabalha com a base de specs</h1>
-<p class="lede">O caminho de uma mudança, do começo do trabalho até a spec arquivada. <b>Os passos do Claude são a documentação passiva:</b> ninguém pede, e eles acontecem. O board e o PR continuam como hoje; a base só troca links com eles.</p>
-</header>
-<section class="folha apaga" id="folha" aria-label="Diagrama BPMN do processo">
+<header class="faixa">
+<div><h1>Como o time trabalha com a base de specs</h1>
+<p>O caminho de uma mudança, do começo do trabalho até a spec arquivada. Os passos do Claude são a documentação passiva: ninguém pede, e eles acontecem.</p></div>
 <div class="ferr"><button id="toda" type="button" aria-pressed="false">Ver inteiro</button><button id="cheia" type="button">Tela cheia</button></div>
-<div class="rolo" id="rolo">${svg}</div>
-</section>
+</header>
+<section class="folha" id="folha" aria-label="Diagrama BPMN do processo">${svg}</section>
 <section class="painel">
 <div class="parada" aria-live="polite">
-<div class="num" id="num"></div><div class="quem" id="quem"></div><h2 id="nome"></h2><p id="texto"></p>
+<div class="topo"><span class="num" id="num"></span><span class="chip" id="quem"></span></div>
+<h2 id="nome"></h2><p id="texto"></p>
+<div class="respostas" id="respostas"></div>
 <div class="passa"><button id="ant" type="button">Anterior</button><button id="prox" type="button">Próximo</button><span id="pos"></span></div>
 </div>
-<ol class="lista" id="lista"></ol>
+<nav class="caminho" aria-label="Todas as paradas"><h3>O caminho inteiro</h3><ol id="lista"></ol></nav>
 </section>
-<p class="nota">Proposta para o piloto da base de specs: o processo, quem aceita e o prazo ainda passam pelo aval do tech lead. Use as setas do teclado para andar pelas paradas.</p>
+<p class="nota">Proposta para o piloto da base de specs: o processo, quem aceita e o prazo ainda passam pelo aval do tech lead. As setas do teclado andam pelas paradas; numa decisão, escolha a resposta para seguir por ela.</p>
 <script>
 {
-const P=${JSON.stringify(paradas)};
-const folha=document.getElementById('folha'),rolo=document.getElementById('rolo'),svg=rolo.querySelector('svg');
-const todos=[...svg.querySelectorAll('[data-element-id]')].filter(g=>!/^(Participant|Lane)/.test(g.dataset.elementId));
+const P=${JSON.stringify(P)};
+const QUEM=${JSON.stringify(quem)};
+const CORES=['#1240e0','#b4440f','#0f766e','#7a2fb8','#5c6b00'];
+const TODO=[${+vx},${+vy},${+vw},${+vh}];
+const folha=document.getElementById('folha'),svg=folha.querySelector('svg');
+svg.removeAttribute('width');svg.removeAttribute('height');svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+const gs=[...svg.querySelectorAll('[data-element-id]')].filter(g=>!/^(Participant|Lane|Collaboration)/.test(g.dataset.elementId));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-document.getElementById('lista').innerHTML=P.map((p,i)=>'<li><button type="button" data-i="'+i+'"><b>'+esc(p.n)+'</b><span>'+esc(p.nome)+'<small>'+esc(p.quem)+'</small></span></button></li>').join('');
-const botoes=[...document.querySelectorAll('#lista button')];
-let i=0;
-const mostra=(k,rolar=true)=>{
+const cor=q=>CORES[Math.max(0,QUEM.indexOf(q))%CORES.length];
+const chip=q=>q?'<i style="background:'+cor(q)+'"></i>'+esc(q):'';
+document.getElementById('lista').innerHTML=P.map((p,i)=>'<li><button class="ir" type="button" data-i="'+i+'"><b>'+esc(p.n||'·')+'</b><span>'+esc(p.nome)+'<small>'+esc(p.quem)+'</small></span></button>'
+  +(p.respostas?'<div class="mini">'+p.respostas.map(r=>'<span class="'+r.cor+'">'+esc(r.rotulo)+' → '+esc(r.para>=0?(P[r.para].tipo==='passo'?P[r.para].n:P[r.para].nome):'?')+'</span>').join('')+'</div>':'')+'</li>').join('');
+const irs=[...document.querySelectorAll('.ir')];
+let i=0,todo=false,vb=TODO.slice(),anim=0;
+// A janela: a parada e para onde as setas dela vão (a volta de "Ajustar" para a revisão aparece), com folga.
+const janela=p=>{
+  const cs=[p.caixa,...p.vai.map(k=>P[k].caixa)];
+  const x0=Math.min(...cs.map(c=>c.x))-120,x1=Math.max(...cs.map(c=>c.x+c.w))+120;
+  const y0=Math.min(...cs.map(c=>c.y))-60,y1=Math.max(...cs.map(c=>c.y+c.h))+60;
+  const a=folha.clientWidth/Math.max(1,folha.clientHeight);
+  let w=Math.max(x1-x0,(y1-y0)*a,560),h=w/a;
+  if(w>TODO[2]){w=TODO[2];h=w/a}
+  const x=Math.max(TODO[0],Math.min((x0+x1)/2-w/2,TODO[0]+TODO[2]-w));
+  const y=h>=TODO[3]?TODO[1]+(TODO[3]-h)/2:Math.max(TODO[1],Math.min((y0+y1)/2-h/2,TODO[1]+TODO[3]-h));
+  return [x,y,w,h];
+};
+const ir=(alvo)=>{
+  cancelAnimationFrame(anim);
+  const de=vb.slice(),t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?0:380;
+  const passo=t=>{const k=dur?Math.min(1,(t-t0)/dur):1,e=1-(1-k)**3;vb=de.map((v,j)=>v+(alvo[j]-v)*e);svg.setAttribute('viewBox',vb.join(' '));if(k<1)anim=requestAnimationFrame(passo)};
+  anim=requestAnimationFrame(passo);
+};
+const mostra=k=>{
   i=(k+P.length)%P.length;const p=P[i];
-  const on=new Set(p.ids.flatMap(x=>[x,x+'_label']));
-  for(const g of todos){const ok=on.has(g.dataset.elementId);g.classList.toggle('on',ok);g.classList.toggle('no',!ok)}
-  document.getElementById('num').textContent=p.n;
-  document.getElementById('quem').textContent=p.quem;
-  document.getElementById('nome').textContent=p.n==='?'?p.nome:p.nome;
+  const on=new Set([p.id,p.id+'_label']),tom={};
+  for(const s of p.setas){on.add(s);on.add(s+'_label')}
+  for(const k of p.vai)on.add(P[k].id);
+  for(const r of p.respostas??[]){tom[r.seta]=tom[r.seta+'_label']=r.cor;if(r.para>=0){on.add(P[r.para].id)}}
+  for(const g of gs){const id=g.dataset.elementId;g.classList.remove('aceso','apagado','sim','nao','outra','segue');
+    if(!on.has(id)){g.classList.add('apagado');continue}
+    if(id===p.id)g.classList.add('aceso');else if(tom[id])g.classList.add(tom[id]);else if(p.setas.includes(id.replace(/_label$/,'')))g.classList.add('segue')}
+  document.getElementById('num').textContent=p.n||(p.tipo==='inicio'?'Início':'Fim');
+  document.getElementById('quem').innerHTML=chip(p.quem);
+  document.getElementById('nome').textContent=p.nome;
   document.getElementById('texto').textContent=p.texto;
-  document.getElementById('pos').textContent=(i+1)+' de '+P.length;
-  botoes.forEach((b,j)=>b.setAttribute('aria-current',j===i));
-  const alvo=svg.querySelector('[data-element-id="'+p.ids[0]+'"]');
-  if(rolar&&alvo&&!folha.classList.contains('toda')){
-    const r=alvo.getBoundingClientRect(),c=rolo.getBoundingClientRect();
-    rolo.scrollTo({left:rolo.scrollLeft+r.left-c.left-c.width/2+r.width/2});
-  }
+  document.getElementById('respostas').innerHTML=(p.respostas??[]).map(r=>'<button type="button" class="resp '+r.cor+'" data-para="'+r.para+'"><b>'+esc(r.rotulo)+'</b><span>'+esc(r.para>=0?(P[r.para].tipo==='passo'?P[r.para].n+'. ':'')+P[r.para].nome:'')+'</span></button>').join('');
+  document.querySelectorAll('.resp').forEach(b=>b.onclick=()=>+b.dataset.para>=0&&mostra(+b.dataset.para));
+  document.getElementById('pos').textContent='Parada '+(i+1)+' de '+P.length;
+  irs.forEach((b,j)=>b.setAttribute('aria-current',j===i));
+  ir(todo?TODO:janela(p));
 };
 document.getElementById('ant').onclick=()=>mostra(i-1);
 document.getElementById('prox').onclick=()=>mostra(i+1);
-botoes.forEach(b=>b.onclick=()=>mostra(+b.dataset.i));
-document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowRight'){mostra(i+1);e.preventDefault()}if(e.key==='ArrowLeft'){mostra(i-1);e.preventDefault()}});
+irs.forEach(b=>b.onclick=()=>mostra(+b.dataset.i));
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){mostra(i+1);e.preventDefault()}if(e.key==='ArrowLeft'){mostra(i-1);e.preventDefault()}});
 const toda=document.getElementById('toda');
-toda.onclick=()=>{const v=folha.classList.toggle('toda');toda.setAttribute('aria-pressed',v);toda.textContent=v?'Aproximar':'Ver inteiro';mostra(i)};
+toda.onclick=()=>{todo=!todo;toda.setAttribute('aria-pressed',todo);toda.textContent=todo?'Aproximar':'Ver inteiro';mostra(i)};
 document.getElementById('cheia').onclick=()=>{const f=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();f?.catch?.(()=>{})};
-mostra(0,false);
+const ro=new ResizeObserver(()=>{cancelAnimationFrame(anim);vb=todo?TODO.slice():janela(P[i]);svg.setAttribute('viewBox',vb.join(' '))});
+ro.observe(folha);
+mostra(0);
 }
 </script>
 </body></html>`;
 writeFileSync('openspec/apresentacoes/processo-do-time.html', html);
-console.log('ok', paradas.length, 'paradas', Math.round(html.length / 1024), 'KB');
+console.log('ok', P.length, 'paradas', P.filter((p) => p.respostas).length, 'decisoes', P.filter((p) => !p.texto).map((p) => p.nome), Math.round(html.length / 1024), 'KB');

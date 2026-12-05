@@ -9,6 +9,7 @@ Uso: python tools/resumo-para-banca.py
 """
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from reportlab.lib.enums import TA_LEFT
@@ -102,9 +103,13 @@ def tabela(linhas, larguras):
     return t
 
 
+# O dia em que o PDF foi gerado: ele e' gerado de novo na hora de enviar.
+_MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
+HOJE = f"{date.today().day} de {_MESES[date.today().month - 1]} de {date.today().year}"
+
 story = [
     Paragraph("Tutor BPMN — um agente de ensino dentro do modelador", H1),
-    Paragraph("Entrega do primeiro momento · 28 de novembro de 2026 · do ponto em que o "
+    Paragraph(f"Entrega do primeiro momento · {HOJE} · do ponto em que o "
               "projeto estava — um modelador com simulação em lote — até um assistente que "
               "conversa por voz e por escrito, lê o diagrama aberto, desenha nele e cita a fonte "
               "do que ensina", SUB),
@@ -171,6 +176,14 @@ story = [
          "inteira (“se sim…; se não…”), e cada uma é <b>um</b> comando — que compõe por dentro "
          "os verbos já provados, para o desenho sair idêntico ao feito passo a passo, e para um "
          "<font face='Courier'>Ctrl+Z</font> desfazer o trecho inteiro"],
+        ["<b>Completa quem não conhece BPMN</b>",
+         "conta o processo como contaria a um colega, em vários turnos, sem saber o nome dos elementos",
+         "cada passo vai para a raia de quem o faz, o caminho que repete o passo de outro "
+         "<b>junta</b> nele, a volta contorna o desenho e as respostas de uma decisão saem por "
+         "pontas diferentes. No fim do turno o tutor sugere <b>uma</b> melhoria, na linguagem do "
+         "processo (“a espera pelo fornecedor tem prazo?”), e só desenha se o aluno aceitar. Um "
+         "juiz automático mede cada desenho (pontas soltas, setas que cruzam ou entram na caixa, "
+         "rótulos cortados), e a imagem é conferida junto"],
         ["<b>Pergunta antes de apagar</b>",
          "pede para remover algo e precisa confirmar",
          "um portão de <b>ordem</b>: a remoção fica recusada até o aluno responder depois do "
@@ -311,6 +324,11 @@ story = [
         "resultado e entregar ao cliente, e aí termina também”. <i>O pool, a sequência e a "
         "decisão com os <b>dois</b> caminhos rotulados aparecem em poucos segundos, sem o aluno "
         "nomear ferramenta nenhuma — e a tela conta o que está sendo desenhado enquanto isso.</i>",
+        "<b>Conte um processo como contaria a um colega</b>, sem nome de BPMN: “o pedido chega, "
+        "alguém vê se tem no estoque; se tem, separa e entrega; se não tem, pede ao fornecedor, "
+        "espera chegar e aí separa”. <i>Cada passo aparece ligado ao anterior, o “separa” não é "
+        "desenhado duas vezes, e no fim o tutor sugere uma melhoria — por exemplo, se a espera "
+        "pelo fornecedor tem prazo.</i>",
         "Peça <b>“põe uma tarefa Conferir pagamento entre o início e a próxima”</b>. <i>O "
         "elemento entra no meio do fluxo, as setas são refeitas e nada fica sobreposto. Um "
         "<font face='Courier'>Ctrl+Z</font> desfaz, porque a escrita passa pela pilha de "
@@ -330,8 +348,6 @@ story = [
         "Se algo responder diferente do que está escrito acima, é exatamente o retorno mais útil "
         "para o trabalho: cada um desses passos é também um portão automatizado, e uma diferença "
         "entre o roteiro e a tela aponta ou um defeito ou um portão frouxo.", P),
-
-    PageBreak(),
 
     Paragraph("Os limites, ditos antes de alguém perguntar", H2),
     bullets([

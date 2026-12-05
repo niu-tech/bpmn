@@ -382,7 +382,7 @@ test('a política esconde TODA ferramenta de escrita de uma página que só lê'
   // ⚠ A lista cresce junto com o catálogo: `mover`, `alinhar` e `trocar_tipo` nasceram depois e
   // precisam do mesmo portão. Ferramenta de escrita nova que não entre aqui passa despercebida
   // no viewer — e o viewer é a página que o aluno abre para LER o processo de alguém.
-  const nomes = ['criar_elemento', 'conectar', 'renomear', 'remover', 'mover', 'alinhar', 'trocar_tipo', 'criar_pool', 'criar_raia', 'desfazer', 'destacar'];
+  const nomes = ['criar_elemento', 'conectar', 'renomear', 'remover', 'mover', 'alinhar', 'trocar_tipo', 'criar_pool', 'ordenar_raias', 'criar_raia', 'desfazer', 'destacar'];
   for (const n of nomes) {
     assert.equal(permitida(n, { pagina: 'viewer' }), false, n);
     assert.equal(permitida(n, { pagina: 'modelador' }), true, n);
@@ -927,7 +927,9 @@ testAsync('raia por id também vale, e no ramo de uma decisão também', async (
   assert.equal(d.parou, null);
   const [gateway, preparar, embalar, avisar] = posicoesDoAppend(g);
   assert.equal(gateway.y, 200, 'a decisão fica na raia de quem decide');
-  assert.equal(preparar.y, 400);
+  // A LINHA da raia de baixo é a do primeiro passo dela (o início, centro em 368), não o centro
+  // da faixa (400): o centro muda quando a raia cresce, e a linha torta era isso (corrida 22 de 04/12).
+  assert.equal(preparar.y, 368);
   assert.notEqual(embalar.y, 200, 'sem raia, segue a linha do anterior');
   assert.equal(avisar.y, 200);
 });
@@ -1878,6 +1880,103 @@ testAsync('passo depois de uma fila que JA FECHOU com fim entra antes do fim, e 
   const r2 = await exec.criar_elemento({ tipo: 'Task', nome: 'Arquivar', depoisDe: fim });
   assert.equal(acesso.entradasESaidas(r2.criado.id).saidas[0]?.target?.id, fim);
   assert.deepEqual(acesso.entradasESaidas(fim).saidas, []);
+});
+
+testAsync('7.5: evento com gatilho, e o prazo de uma tarefa nasce na borda dela', async () => {
+  const { exec, chamadas } = comInicio();
+  const espera = await exec.criar_elemento({ tipo: 'ReceiveTask', nome: 'Receber o material', depoisDe: 'StartEvent_1' });
+  const r = await exec.criar_elemento({ tipo: 'BoundaryEvent', naBordaDe: espera.criado.id, gatilho: 'tempo', nome: '3 dias', interrompe: false });
+  assert.equal(r.criado.tipo, 'BoundaryEvent');
+  assert.equal(r.naBordaDe.id, espera.criado.id);
+  const fabrica = chamadas.filter((c) => c.fn === 'elementFactory.createShape').at(-1);
+  assert.equal(fabrica.gatilho, 'bpmn:TimerEventDefinition');
+  assert.equal(fabrica.cancelActivity, false);
+  assert.equal(chamadas.filter((c) => c.fn === 'createShape').at(-1).pai.id, espera.criado.id, 'a borda e da tarefa');
+  await exec.criar_elemento({ tipo: 'IntermediateCatchEvent', gatilho: 'mensagem', nome: 'Pagamento recebido', depoisDe: espera.criado.id });
+  assert.equal(chamadas.filter((c) => c.fn === 'elementFactory.createShape').at(-1).gatilho, 'bpmn:MessageEventDefinition');
+  await assert.rejects(exec.criar_elemento({ tipo: 'Task', gatilho: 'tempo', nome: 'X' }), (e) => e.nome === ERROS_ESCRITA.TIPO_INVALIDO);
+  await assert.rejects(exec.criar_elemento({ tipo: 'BoundaryEvent', gatilho: 'tempo' }), (e) => e.nome === ERROS_ESCRITA.TIPO_INVALIDO && /naBordaDe/.test(e.message));
+});
+
+testAsync('7.4: a espera sem prazo vira UMA sugestao, so com o processo fechado', async () => {
+  const { exec } = comInicio({ regras: () => true }); // entrar no meio e o `entre`
+  const aberto = await exec.criar_elemento({ tipo: 'ReceiveTask', nome: 'Receber o material', depoisDe: 'StartEvent_1' });
+  assert.equal(aberto.sugestao, undefined, 'sem fim ainda: nada a sugerir');
+  const r = await exec.criar_elemento({ tipo: 'EndEvent', nome: 'Material entregue', depoisDe: aberto.criado.id });
+  assert.match(r.sugestao ?? '', /naBordaDe: "ReceiveTask_\d+"/);
+  assert.match(r.sugestao, /UMA vez, no fim/);
+  await exec.renomear({ id: 'StartEvent_1', nome: 'Pedido recebido' });
+  const de = await exec.criar_elemento({ tipo: 'Task', nome: 'Registrar', entre: [aberto.criado.id, r.criado.id] });
+  assert.equal(de.sugestao, undefined, 'a mesma sugestao nao volta');
+});
+
+testAsync('7.4: a FILA que fecha o processo traz a sugestao (a chamada interna nao a gasta)', async () => {
+  // Prova ao vivo de 05/12: criar_sequencia ate o fim, com uma espera no meio, e nenhuma sugestao:
+  // a fila chama criar_elemento por dentro, e o ultimo passo gastava a sugestao num resultado que ninguem le.
+  const { exec } = comInicio();
+  const r = await exec.criar_sequencia({ depoisDe: 'StartEvent_1', passos: [
+    { tipo: 'ReceiveTask', nome: 'Receber a cotacao' }, { tipo: 'EndEvent', nome: 'Compra registrada' }] });
+  assert.match(r.sugestao ?? '', /naBordaDe: "ReceiveTask_\d+"/);
+});
+
+testAsync('7.5: o caminho do prazo nasce ABAIXO da tarefa, e a raia cresce para caber', async () => {
+  // Prova ao vivo de 05/12: "Cobrar o fornecedor" nasceu colado ao lado de "Receber a cotacao", e a
+  // seta do prazo voltava por cima da saida da tarefa. O bpmn-js poe abaixo; a linha da raia puxava.
+  const g = montarGeometria();
+  g.primeira.y = 180; // "Registrar pedido" na raia de cima, perto da divisa com a Cozinha
+  const b = await g.exec.criar_elemento({ tipo: 'BoundaryEvent', naBordaDe: 'Task_1', gatilho: 'tempo', nome: '3 dias', interrompe: false });
+  await g.exec.criar_elemento({ tipo: 'Task', nome: 'Cobrar o fornecedor', depoisDe: b.criado.id });
+  const vaga = g.chamadas.filter((c) => c.fn === 'appendShape').at(-1).posicao; // o centro; a caixa tem 80 de altura
+  assert.ok(vaga.y - 40 >= 260, `nasceu ao lado da tarefa, e nao abaixo: ${JSON.stringify(vaga)}`);
+  const cresceu = g.chamadas.find((c) => c.fn === 'resizeLane' && c.id === 'Lane_cima');
+  assert.ok(cresceu && vaga.y + 40 <= cresceu.caixa.y + cresceu.caixa.height, 'a raia de quem faz nao cresceu para caber');
+});
+
+testAsync('7.7: o caminho que repete o passo de outro caminho JUNTA nele, sem copia', async () => {
+  // Descricao pobre de 05/12: "tendo, separa e entrega; nao tendo, pede, espera chegar, ai separa e
+  // entrega tambem". O modelo mandou os dois caminhos com "Separar" e saiu "Separar material" duas vezes.
+  const { exec, acesso } = comInicio({ regras: () => true });
+  const r = await exec.criar_decisao({ depoisDe: 'StartEvent_1', pergunta: 'Tem em estoque?', depois: [{ tipo: 'ServiceTask', nome: 'Registrar a saida' }], caminhos: [
+    { rotulo: 'Sim', passos: [{ tipo: 'UserTask', nome: 'Separar material' }, { tipo: 'UserTask', nome: 'Entregar material' }] },
+    { rotulo: 'Não', passos: [{ tipo: 'UserTask', nome: 'Fazer pedido' }, { tipo: 'ReceiveTask', nome: 'Aguardar chegada' },
+      { tipo: 'UserTask', nome: 'Separar material' }, { tipo: 'UserTask', nome: 'Entregar material' }] }] });
+  const porNome = (n) => acesso.elementos().filter((e) => e.businessObject?.name === n);
+  assert.equal(porNome('Separar material').length, 1);
+  assert.equal(porNome('Entregar material').length, 1);
+  assert.equal(r.parou, null);
+  assert.ok(acesso.entradasESaidas(porNome('Aguardar chegada')[0].id).saidas.some((f) => f.target === porNome('Separar material')[0]));
+  assert.equal(porNome('Registrar a saida').length, 1);
+  assert.match(r.juntou ?? '', /"Não" junta em "Separar material"/);
+});
+
+testAsync('7.5: a base depois de um passo nasce ligada a ele, sem entrar no meio da seta', async () => {
+  // Prova ao vivo de 05/12: "Sistema de compras" depois de "Registrar a compra" deu sem_lugar, porque o
+  // passo tinha uma saida e a base ia para o MEIO dela, como um passo do fluxo.
+  const g = montarGeometria();
+  const r = await g.exec.criar_elemento({ tipo: 'DataStoreReference', nome: 'Base de pedidos', depoisDe: 'Task_1' });
+  assert.equal(r.criado.tipo, 'DataStoreReference');
+  assert.ok(g.acesso.entradasESaidas('Task_1').saidas.some((f) => f.target?.id === 'Task_2'), 'a seta Registrar -> Despachar foi partida');
+});
+
+testAsync('7.4: ordenar_raias leva cada raia com o que esta nela, e pede todas', async () => {
+  const g = montarGeometria();
+  const r = await g.exec.ordenar_raias({ ordem: ['Cozinha', 'Atendimento'] });
+  assert.equal(r.andaram, 2);
+  assert.equal(g.deBaixo.y, 100);
+  assert.equal(g.deCima.y, 300);
+  // Os passos da raia de baixo (inicio, Registrar, Despachar) subiram junto com ela.
+  assert.equal(g.acesso.caixaDe('Task_2').y, 190);
+  await assert.rejects(g.exec.ordenar_raias({ ordem: ['Cozinha'] }), (e) => e.nome === ERROS_ESCRITA.TIPO_INVALIDO && /Atendimento/.test(e.message));
+});
+
+testAsync('o inicio sem nome e dito a quem cria, com a chamada pronta, ate ganhar nome', async () => {
+  // 7.3: o inicio ficou sem nome em todas as corridas de 04/12 (o diagrama em branco ja o traz assim).
+  const { exec } = comInicio();
+  const r = await exec.criar_elemento({ tipo: 'Task', nome: 'Receber task', depoisDe: 'StartEvent_1' });
+  assert.match(r.eventoSemNome ?? '', /renomear\(id: "StartEvent_1"/);
+  await exec.renomear({ id: 'StartEvent_1', nome: 'Task recebida' });
+  const r2 = await exec.criar_elemento({ tipo: 'Task', nome: 'Conferir', depoisDe: r.criado.id });
+  assert.equal(r2.eventoSemNome, undefined);
 });
 
 testAsync('fila sem ancora com dentroDe o POOL tambem segue de onde o processo parou', async () => {
