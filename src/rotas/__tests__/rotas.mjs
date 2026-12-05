@@ -211,4 +211,15 @@ t('a rota que atravessa o DESTINO e volta pela borda de tras e refeita (corrida 
   assert.ok(!r.slice(1, -1).some((p, i) => cruza(r[i], p, implementar)) && tamanho(r) <= 100, JSON.stringify(r));
 });
 
+t('a saida que contorna o losango cortando a CHEGADA dele e refeita (chamado 9)', () => {
+  const triagem = cx(420, 265); const gw = cx(585, 280, 50, 50); const perguntas = cx(700, 265); const montar = cx(840, 265);
+  const chega = [{ x: 520, y: 305 }, { x: 585, y: 305 }];
+  const base = [{ x: 610, y: 280 }, { x: 610, y: 260 }, { x: 570, y: 260 }, { x: 570, y: 370 }, { x: 890, y: 370 }, { x: 890, y: 345 }];
+  const ctx = { ...vazio, origem: gw, destino: montar, obstaculos: [triagem, perguntas], retas: [triagem, perguntas, montar],
+    rotulosMoveis: [cx(577, 337, 67, 27)], setas: [chega, [{ x: 635, y: 305 }, { x: 700, y: 305 }]] };
+  const r = melhorRota(base, ctx);
+  assert.ok(r, 'ficou com a volta por tras do losango');
+  assert.ok(r.every((p) => p.x >= gw.x), JSON.stringify(r));
+});
+
 console.log(`rotas: ${ok} passed, 0 failed`);

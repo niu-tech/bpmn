@@ -140,7 +140,10 @@ export function custo(pontos, ctx) {
     if (perto(s[0], pontos[0]) || perto(s.at(-1), pontos[0])) c += PESO.mesmaPorta;
     // Duas SAÍDAS da mesma forma que se cruzam leem como respostas trocadas: o "Não" subia e voltava
     // por cima do "Sim", a 45 px do losango (chamado 2 de 05/12). Entre irmãs, cruzar é defeito.
-    const irma = ctx.origem && naBorda(s[0], ctx.origem, false) && naBorda(pontos[0], ctx.origem, false);
+    // A CHEGADA da origem também: o "Não" subia, contornava o losango por trás cortando a seta que
+    // chega nele e descia para a tarefa (chamado 9 de 05/12): a volta saía mais barata que passar
+    // pelo nome da pergunta, que sai da frente sozinho.
+    const irma = ctx.origem && naBorda(pontos[0], ctx.origem, false) && [s[0], s.at(-1)].some((p) => naBorda(p, ctx.origem, false));
     for (const t of ts) for (const o of outros) if (cruzam(t, o)) c += irma ? PESO.mesmaPorta : PESO.cruzaSeta;
     const junto = ts.reduce((t, [a, b]) => t + outros.reduce((u, [p, q]) => u + quantoJunto(a, b, p, q), 0), 0);
     const mesmaSaida = s[0] && pontos[0] && s[0].x === pontos[0].x && s[0].y === pontos[0].y;

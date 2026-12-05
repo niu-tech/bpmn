@@ -395,9 +395,12 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
   };
   for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) {
     const [a, b] = [seq[i], seq[j]];
-    if (a.de !== b.de || !a.vertices || !b.vertices) continue;
+    // A saida que corta a CHEGADA da propria forma deu a volta nela (chamado 9 de 05/12).
+    const irmas = a.de === b.de; const [sai, chega] = a.de === b.para ? [a, b] : b.de === a.para ? [b, a] : [];
+    if ((!irmas && !sai) || !a.vertices || !b.vertices) continue;
     if (trechos(a.vertices).some((p) => trechos(b.vertices).some((q) => cortam(p, q)))) {
-      defeitos.push({ tipo: 'seta', onde: `${nome(a.de)} -> ${nome(a.para)}`, porque: `cruza a outra saida, para "${nome(b.para)}"` });
+      defeitos.push(irmas ? { tipo: 'seta', onde: `${nome(a.de)} -> ${nome(a.para)}`, porque: `cruza a outra saida, para "${nome(b.para)}"` }
+        : { tipo: 'seta', onde: `${nome(sai.de)} -> ${nome(sai.para)}`, porque: `cruza a seta que chega de "${nome(chega.de)}": da' a volta na propria forma` });
     }
   }
   for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) {
@@ -574,6 +577,13 @@ function autoteste() {
   ok(tipos(irmas) === 'seta', `saidas irmas cruzando acusou: ${tipos(irmas)}`);
   irmas.setas[3].vertices = [[285, 65], [285, 240], [400, 240]];
   ok(tipos(irmas) === '', `saidas irmas que nao se cruzam acusou: ${tipos(irmas)}`);
+  // A saida que contorna o losango por tras, cortando a seta que chega nele (chamado 9 de 05/12).
+  const volta = structuredClone(limpo);
+  volta.setas[1].vertices = [[200, 40], [260, 40]];
+  volta.setas[3].vertices = [[285, 15], [285, 5], [240, 5], [240, 240], [400, 240]];
+  ok(tipos(volta) === 'seta', `saida que corta a chegada da propria forma acusou: ${tipos(volta)}`);
+  volta.setas[3].vertices = [[285, 65], [285, 240], [400, 240]];
+  ok(tipos(volta) === '', `saida que nao corta a chegada acusou: ${tipos(volta)}`);
   // A RESPOSTA leva ao passo dito: "Sim" e "Nao" trocados fecham toda seta e toda ordem (chamado 4).
   const resposta = { resposta: { 'Ok?': { Sim: 'Fim', 'Não': 'Corrigir' } } };
   const tiposCom = (d, e) => [...new Set(julgar(d, e).defeitos.map((x) => x.tipo))].sort().join(',');
