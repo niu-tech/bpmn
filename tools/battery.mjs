@@ -1819,6 +1819,40 @@ CENARIOS.push({
   ],
 });
 
+// A raia de cima CRESCE e a de baixo desce com a pergunta: o nome tem de descer JUNTO. As chamadas
+// sao as da corrida 35 de 05/12, ate a decisao que fez a raia de cima crescer: o ArrumaSetas rodava
+// no meio do comando, com o losango ja descido e o nome ainda nao, e o nome ficava 46 px abaixo.
+CENARIOS.push({
+  nome: 'a raia de cima cresce e o nome da pergunta desce JUNTO com ela (corrida 35)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     await F('criar_pool', { nome: 'Time INFIS' });
+     const pool = document.querySelector('g.djs-shape[data-element-id^="Participant_"]')?.getAttribute('data-element-id');
+     for (const nome of ['Pessoa do time', 'Claude', 'Tech lead']) await F('criar_raia', { nome, dentroDe: pool });
+     await F('criar_sequencia', { depoisDe: 'StartEvent_1', passos: [
+       { nome: 'Receber task e pegar projeto', raia: 'Pessoa do time', tipo: 'UserTask' },
+       { nome: 'Conferir estado das specs na base', raia: 'Claude', tipo: 'ServiceTask' }] });
+     const conferir = window.__bpmnAssist.desenho.nos.find((n) => n.nome === 'Conferir estado das specs na base')?.id;
+     await F('criar_decisao', { raia: 'Claude', pergunta: 'Projeto ja esta na base?', depoisDe: conferir, caminhos: [
+       { rotulo: 'Nao', passos: [{ tipo: 'ServiceTask', raia: 'Claude', nome: 'Cadastrar projeto na base' }] }, { rotulo: 'Sim' }] });
+     const folga = () => {
+       const gw = window.__bpmnAssist.desenho.nos.find((n) => n.nome === 'Projeto ja esta na base?');
+       const a = gw && document.querySelector('g.djs-shape[data-element-id="' + gw.id + '"] .djs-visual')?.getBoundingClientRect();
+       const b = gw && document.querySelector('g.djs-shape[data-element-id="' + gw.id + '_label"] text')?.getBoundingClientRect();
+       return a && b ? Math.round(b.top - a.bottom) : null;
+     };
+     const antes = folga();
+     const r = await F('criar_decisao', { pergunta: 'E uma mudanca nova?', raia: 'Pessoa do time', caminhos: [
+       { rotulo: 'Sim', passos: [{ tipo: 'UserTask', raia: 'Pessoa do time', nome: 'Abrir a OpenSpec no repositorio' }, { raia: 'Claude', nome: 'Acrescentar a spec na base', tipo: 'ServiceTask' }] },
+       { rotulo: 'Nao', passos: [{ tipo: 'UserTask', nome: 'Retomar a spec que ja esta aberta', raia: 'Pessoa do time' }] }] });
+     await new Promise((res) => setTimeout(res, 300));
+     const depois = folga();
+     return { ok: r && r.ok === true && antes != null && depois != null && Math.abs(depois - antes) <= 3, antes, depois };`,
+  ],
+});
+
 // A seta que passa POR DENTRO do destino e volta pela borda de tras, como ficou na corrida 33.
 const XML_ATRAVESSA_DESTINO = [
   '<?xml version="1.0" encoding="UTF-8"?>',
