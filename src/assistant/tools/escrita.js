@@ -486,11 +486,23 @@ export function criarExecutoresDeEscrita({
   let fundo = 0;
   const comSugestao = () => {
     try {
-      if (fundo > 1 || Date.now() - ultimaSugestao < 60000 || abertos.length) return {};
+      if (fundo > 1 || abertos.length) return {};
       const els = acesso.elementos().filter((e) => e && !e.labelTarget && !e.waypoints);
       const nos = els.filter((e) => /Task|Event|Gateway|SubProcess|CallActivity/.test(String(e.type)));
       const saidas = (e) => acesso.entradasESaidas(e.id).saidas.filter((f) => String(f.type) === 'bpmn:SequenceFlow');
-      if (!nos.some((e) => /EndEvent/.test(String(e.type))) || nos.some((e) => !/EndEvent/.test(String(e.type)) && !saidas(e).length)) return {};
+      const soltos = nos.filter((e) => !/EndEvent/.test(String(e.type)) && !saidas(e).length);
+      /**
+       * O PROCESSO SEM FIM: "por fim, a saída é registrada" e o desenho parava na tarefa, sem o evento
+       * de fim (pobres 6 e 10 de 05/12). O fim é forma, e quem não sabe BPMN não vai pedir. Fora do
+       * limite das sugestões: vem em toda escrita até existir um fim.
+       */
+      if (!nos.some((e) => /EndEvent/.test(String(e.type)))) {
+        const ultimo = soltos.length === 1 ? soltos[0] : null;
+        return ultimo ? { semFim: `o processo não tem evento de fim, e "${nomeDe(ultimo) || ultimo.id}" é o último passo. Quando a fala `
+          + `do aluno já terminou o processo ("por fim…", a última coisa que acontece), o fim vai ali sem perguntar: `
+          + `criar_elemento(tipo: "EndEvent", depoisDe: "${ultimo.id}", nome: o resultado, como "Saída registrada"). Se ainda falta contar, siga.` } : {};
+      }
+      if (Date.now() - ultimaSugestao < 60000 || soltos.length) return {};
       for (const [tipo, fazer] of SUGESTOES) {
         if (sugeridas.has(tipo)) continue;
         const texto = fazer(els, nos);
