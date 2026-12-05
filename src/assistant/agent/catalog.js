@@ -436,7 +436,11 @@ export const FERRAMENTAS = Object.freeze([
             // 5.1: nas corridas de 04/12 o modelo inventou "Avaliar se é mudança nova" antes da pergunta.
             // A tarefa antes do gateway é boa prática quando o aluno a DESCREVE (Silver): só não inventar.
             description: 'O rótulo do gateway, do jeito que o aluno pergunta ("Componentes suficientes?"); obrigatória, menos no paralelo. '
-              + 'A pergunta É o gateway: só ponha uma tarefa antes dele ("Conferir…") se o aluno descreveu esse trabalho. '
+              // Chamados 13 a 17 de 05/12: com "Conferir…" como o exemplo de tarefa inventada, o modelo
+              // apagava "confere por um segundo caminho", que o aluno DISSE, em 5 de 6 corridas.
+              + 'A pergunta É o gateway: não invente uma tarefa antes dele ("Avaliar se…"). Mas o trabalho que o aluno '
+              + 'DISSE antes de perguntar é passo, mesmo com o nome parecido: "confere por um segundo caminho. A '
+              + 'conferência passou?" é o passo "Conferir por um segundo caminho" e, depois, a pergunta. '
               // Corrida 7 de 04/12: "(Tech lead) Revisão aceita?" sem o passo "Revisar a entrega".
               + 'Quem decide não entra na pergunta (vai em raia), e o trabalho dele antes de decidir é passo: '
               + '"o tech lead revisa a entrega. Foi aceita?" é o passo "Revisar a entrega" na raia dele e, depois, a pergunta.',
