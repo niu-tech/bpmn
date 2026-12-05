@@ -202,4 +202,13 @@ t('as duas saidas da mesma decisao nao se cruzam (chamado 2 de 05/12: o "Nao" vo
   assert.ok(custo(nao, { ...ctx, origem: cx(300, 280, 50, 50) }) < 250);
 });
 
+t('a rota que atravessa o DESTINO e volta pela borda de tras e refeita (corrida 33)', () => {
+  const retomar = cx(1230, 190); const implementar = cx(1410, 190);
+  const base = [{ x: 1330, y: 230 }, { x: 1580, y: 230 }, { x: 1410, y: 230 }];
+  const ctx = { ...vazio, pool: cx(0, 0, 2000, 600), origem: retomar, destino: implementar, retas: [retomar, implementar] };
+  const r = melhorRota(base, ctx);
+  assert.ok(r, 'ficou com a rota que passa por dentro de Implementar');
+  assert.ok(!r.slice(1, -1).some((p, i) => cruza(r[i], p, implementar)) && tamanho(r) <= 100, JSON.stringify(r));
+});
+
 console.log(`rotas: ${ok} passed, 0 failed`);

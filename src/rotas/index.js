@@ -172,13 +172,13 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
   // deixavam o "Sim" encostado nele (juiz de 04/12).
   const FOLGA = 10;
   const toca = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  const livre = (caixa, r, dono = null) => {
+  const livre = (caixa, r, dono = null, comSetas = true) => {
     const perto = { x: caixa.x - 2, y: caixa.y - 2, width: caixa.width + 4, height: caixa.height + 4 };
     return !elementRegistry.getAll().some((e) => {
       if (e === r || e === dono || e.hidden) return false;
       // A PRÓPRIA seta conta também: na corrida de 04/12 o "Não" ficou na curva dela, que subia
       // por dentro dele. O trecho ao lado do qual o rótulo está fica a FOLGA dele, e não cruza.
-      if (e.waypoints) return e.waypoints.slice(1).some((p, i) => cruza(e.waypoints[i], p, perto));
+      if (e.waypoints) return comSetas && e.waypoints.slice(1).some((p, i) => cruza(e.waypoints[i], p, perto));
       if (e.labelTarget) return e.width > 0 && toca(perto, e);
       if (!FLUXO.test(e.type)) return false;
       return toca(perto, { x: e.x - 8, y: e.y - 8, width: e.width + 16, height: e.height + 16 });
@@ -188,20 +188,30 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
    * O NOME DA DECISÃO fora das setas dela. O bpmn-js põe a pergunta embaixo do losango, e a
    * resposta que sai pela ponta de baixo passava por cima dela; a rota agora pode usar essa ponta
    * (`rotulosMoveis`), e o nome vai para o primeiro canto livre. Nome que ninguém cruza não muda.
+   *
+   * ⚠ E nome EM CIMA DE FORMA também sai: o bpmn-js (AdaptiveLabelPositioning) leva o nome para o
+   * lado sem setas sem olhar o que está lá, e na corrida 33 de 05/12 duas perguntas ficaram por
+   * cima da tarefa seguinte. Sem canto livre de tudo, vale um que só uma seta corta: seta sobre o
+   * texto ainda se lê; tarefa sobre o texto, não.
    */
   const afastarNome = (g) => {
     const r = g?.label;
     if (!r || !/Gateway$/.test(g.type) || !visivel(r)) return;
     const meu = { x: r.x, y: r.y, width: r.width, height: r.height };
     const setas = [...(g.incoming ?? []), ...(g.outgoing ?? [])].filter((c) => c.waypoints);
-    if (!setas.some((c) => c.waypoints.slice(1).some((p, i) => cruza(c.waypoints[i], p, meu)))) return;
+    const sobreForma = !livre(meu, r, g, false);
+    if (!sobreForma && !setas.some((c) => c.waypoints.slice(1).some((p, i) => cruza(c.waypoints[i], p, meu)))) return;
     const cx = g.x + g.width / 2; const m = 6;
     const lugares = [
       { x: cx - r.width / 2, y: g.y + g.height + m }, { x: cx - r.width / 2, y: g.y - m - r.height },
       { x: g.x - r.width, y: g.y - m - r.height }, { x: g.x + g.width, y: g.y - m - r.height },
       { x: g.x - r.width, y: g.y + g.height + m }, { x: g.x + g.width, y: g.y + g.height + m },
+      // Colados ao eixo, ao lado da seta que sai pelo vértice: com a tarefa seguinte a 75 px, os
+      // cantos de fora batiam nela (corrida 33).
+      { x: cx + 2 * m, y: g.y + g.height + m }, { x: cx - 2 * m - r.width, y: g.y + g.height + m },
+      { x: cx + 2 * m, y: g.y - m - r.height }, { x: cx - 2 * m - r.width, y: g.y - m - r.height },
     ].map((p) => ({ ...p, width: r.width, height: r.height }));
-    const alvo = lugares.find((c) => livre(c, r, g));
+    const alvo = lugares.find((c) => livre(c, r, g)) ?? (sobreForma ? lugares.find((c) => livre(c, r, g, false)) : null);
     if (alvo) modeling.moveShape(r, { x: Math.round(alvo.x - r.x), y: Math.round(alvo.y - r.y) });
   };
   const posicionar = (seta) => {
@@ -229,7 +239,7 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) modeling.moveShape(r, { x: dx, y: dy });
   };
   // Prioridade baixa: depois do LabelBehavior do bpmn-js, que cria e arrasta o rótulo.
-  this.postExecuted('element.updateLabel', 500, ({ context }) => posicionar(context?.element));
+  this.postExecuted('element.updateLabel', 500, ({ context }) => { posicionar(context?.element); afastarNome(context?.element); });
   this.postExecuted(['connection.create', 'connection.layout', 'connection.updateWaypoints'], 500, ({ context }) => {
     posicionar(context?.connection);
     afastarNome(context?.connection?.source);

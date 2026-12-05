@@ -114,10 +114,11 @@ export function custo(pontos, ctx) {
   const ts = trechos(pontos);
   let c = 0;
   for (const o of ctx.obstaculos) if (ts.some(([a, b]) => cruza(a, b, encolher(o, 3)))) c += PESO.atravessa;
-  // A rota que dá a volta POR DENTRO da própria ponta: só os trechos do meio contam.
-  for (const ponta of [ctx.origem, ctx.destino]) {
-    if (ponta && ts.slice(1, -1).some(([a, b]) => cruza(a, b, encolher(ponta, 3)))) c += PESO.atravessa;
-  }
+  // A rota que dá a volta POR DENTRO da própria ponta: só o trecho que encosta nela fica de fora.
+  // O PRIMEIRO trecho conta para o destino: "Retomar → Implementar" ia reto através de Implementar
+  // até 1580 e voltava pela borda de trás, e ninguém via (corrida 33 de 05/12).
+  if (ctx.origem && ts.slice(1).some(([a, b]) => cruza(a, b, encolher(ctx.origem, 3)))) c += PESO.atravessa;
+  if (ctx.destino && ts.slice(0, -1).some(([a, b]) => cruza(a, b, encolher(ctx.destino, 3)))) c += PESO.atravessa;
   for (const r of ctx.rotulos) if (ts.some(([a, b]) => cruza(a, b, r))) c += PESO.rotulo;
   // Só caixa de lado reto (tarefa): a borda do losango e do círculo não passa por ali.
   for (const r of ctx.retas ?? []) if (ts.some(([a, b]) => rente(a, b, r))) c += PESO.rente;
