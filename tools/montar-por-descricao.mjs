@@ -326,12 +326,16 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
     return palavras(trecho).every((p) => tem.has(p)) || palavras(x.nome).join('').includes(palavras(trecho).join(''));
   };
   const achar = (trecho) => nos.find((x) => casa(x, trecho));
+  // O nome que falta e' cobrado UMA vez, venha de raiaDe ou de alcanca: "PVA" so' estava em alcanca,
+  // e o chamado 14 sem o pre-validador passou com zero (05/12).
+  const faltou = new Set();
+  const exigir = (trecho) => { const f = achar(trecho); if (!f && !faltou.has(trecho)) { faltou.add(trecho); defeitos.push({ tipo: 'esperado', onde: `"${trecho}"`, porque: 'nenhum elemento com esse nome' }); } return f; };
   // Quem faz o que: a tarefa cujo nome casa com o trecho tem de estar na raia dita.
   for (const [raia, trechos] of Object.entries(esperado.raiaDe ?? {})) for (const trecho of trechos) {
     // Por PALAVRAS, sem acento: "Abrir OpenSpec" e' "Abrir a OpenSpec no repositorio". O trecho
     // literal dava "nenhum elemento" para um desenho certo (2026-12-03) - mentira do instrumento.
-    const f = achar(trecho);
-    if (!f) { defeitos.push({ tipo: 'esperado', onde: `"${trecho}"`, porque: 'nenhum elemento com esse nome' }); continue; }
+    const f = exigir(trecho);
+    if (!f) continue;
     const onde = Object.entries(porRaia).find(([, quem]) => quem.includes(f.nome))?.[0];
     if (!(onde ?? '').toLowerCase().includes(raia.toLowerCase())) defeitos.push({ tipo: 'raia', onde: nome(f.id), porque: `esta em "${onde}", e quem faz e' "${raia}"` });
   }
@@ -342,8 +346,8 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
     while (fila.length) { const id = fila.shift(); if (vistos.has(id)) continue; vistos.add(id); fila.push(...seq.filter((s) => s.de === id).map((s) => s.para)); }
     return vistos; };
   for (const [chave, deveIr] of [['alcanca', true], ['naoAlcanca', false]]) for (const [a, b] of esperado[chave] ?? []) {
-    const fa = achar(a); const fb = achar(b);
-    if (!fa || !fb) continue; // o nome que falta ja' e' defeito do raiaDe
+    const fa = exigir(a); const fb = exigir(b);
+    if (!fa || !fb) continue;
     if (depois(fa).has(fb.id) !== deveIr) defeitos.push({ tipo: 'ordem', onde: `${nome(fa.id)} -> ${nome(fb.id)}`, porque: deveIr ? 'nao se chega de um ao outro pelas setas' : 'o caminho passa por um passo de outro caminho' });
   }
   // A RESPOSTA leva ao passo dito. No chamado 4 de 05/12 o "volta para Gerar" foi no "Sim" e o
@@ -588,6 +592,10 @@ function autoteste() {
   const resposta = { resposta: { 'Ok?': { Sim: 'Fim', 'Não': 'Corrigir' } } };
   const tiposCom = (d, e) => [...new Set(julgar(d, e).defeitos.map((x) => x.tipo))].sort().join(',');
   ok(tiposCom(limpo, resposta) === '', `respostas certas acusou: ${tiposCom(limpo, resposta)}`);
+  // O passo que falta so' na ORDEM esperada tambem e' cobrado (chamado 14 sem o PVA).
+  ok(tiposCom(limpo, { alcanca: [['Conferir', 'Corrigir']] }) === '', 'ordem certa acusou');
+  ok(tiposCom(limpo, { alcanca: [['Conferir', 'Pesar'], ['Pesar', 'Fim']] }) === 'esperado', `passo faltando na ordem acusou: ${tiposCom(limpo, { alcanca: [['Conferir', 'Pesar']] })}`);
+  ok(julgar(limpo, { alcanca: [['Conferir', 'Pesar'], ['Pesar', 'Fim']] }).defeitos.length === 1, 'o passo que falta foi cobrado duas vezes');
   const trocadas = structuredClone(limpo); trocadas.setas[2].nome = 'Não'; trocadas.setas[3].nome = 'Sim';
   ok(tiposCom(trocadas, resposta) === 'resposta', `respostas trocadas acusou: ${tiposCom(trocadas, resposta)}`);
   // Um passo ANTES que tambem casa "Ok" e "Fim" nao vira a pergunta nem o destino (corrida 33).
