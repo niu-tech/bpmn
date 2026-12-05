@@ -9,6 +9,7 @@ import inherits from 'inherits-browser';
 import BpmnLayouter from 'bpmn-js/lib/features/modeling/BpmnLayouter';
 import CommandInterceptor from 'diagram-js/lib/command/CommandInterceptor';
 import { isHorizontal } from 'bpmn-js/lib/util/DiUtil';
+import { getMid } from 'diagram-js/lib/layout/LayoutUtil';
 import { cruza, melhorRota, naBorda, temDefeito, trocarPontas } from './rotas.js';
 import { TextoLongeDoIcone } from './texto.js';
 
@@ -56,9 +57,21 @@ inherits(RotaQueDesvia, BpmnLayouter);
 RotaQueDesvia.$inject = ['elementRegistry'];
 
 RotaQueDesvia.prototype.layoutConnection = function (conexao, hints = {}) {
-  const base = BpmnLayouter.prototype.layoutConnection.call(this, conexao, hints);
   const origem = hints.source || conexao.source;
   const destino = hints.target || conexao.target;
+  /**
+   * A PONTA VELHA. O traçador do bpmn-js recomeça das pontas que a seta já tinha (`original`), e
+   * uma ponta que ficou fora da forma volta igual: "Cadastrar → Projeto já está na base?" terminava
+   * 15 px abaixo do losango, e o ArrumaSetas a refazia a cada comando sem consertar (corrida 30 de
+   * 05/12). Ponta fora da caixa da forma recomeça do meio dela.
+   */
+  const ws = hints.waypoints || conexao.waypoints;
+  if (conexao.type === 'bpmn:SequenceFlow' && origem && destino && ws?.length > 1) {
+    const doca = (p) => p.original || p;
+    if (!hints.connectionStart && !naBorda(doca(ws[0]), origem, false)) hints = { ...hints, connectionStart: getMid(origem) };
+    if (!hints.connectionEnd && !naBorda(doca(ws.at(-1)), destino, false)) hints = { ...hints, connectionEnd: getMid(destino) };
+  }
+  const base = BpmnLayouter.prototype.layoutConnection.call(this, conexao, hints);
   // Só fluxo de sequência entre duas formas.
   // ⚠ `connectionStart/End` NÃO é motivo para ficar com a rota do bpmn-js: é o que o diagram-js
   // passa ao refazer as setas de uma forma que MOVEU, e o tutor move formas para abrir vaga. Pular

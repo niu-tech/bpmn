@@ -566,6 +566,19 @@ export function criarExecutoresDeEscrita({
       const seguinte = nomesEntre.length ? exigirElemento(nomesEntre[1], 'entre[1]') : null;
 
       let ancora = !anterior && depoisDe ? exigirElemento(depoisDe, 'depoisDe') : null;
+      /**
+       * SETA NÃO É ÂNCORA. "O fim depois de Flow_1872ssg" fez o bpmn-js criar a forma sem posição,
+       * estourar no SVG e deixar um fim solto no desenho, com o tutor dizendo que não deu (pobre 4
+       * de 05/12). A recusa diz as duas pontas, para a próxima chamada já sair certa.
+       */
+      if (ancora && /(Flow|Association)$/.test(String(ancora.type))) {
+        const [de, para] = [ancora.source, ancora.target].map((e) => `"${nomeDe(e) || e?.id}" [${e?.id}]`);
+        throw nomeado(
+          ERROS_ESCRITA.TIPO_INVALIDO,
+          `depoisDe=${ancora.id} é uma seta, de ${de} para ${para}: para seguir depois dela use depoisDe `
+          + `com o id de ${para}; para entrar no meio dela, entre: ["${ancora.source?.id}", "${ancora.target?.id}"]`,
+        );
+      }
       const dentro = !anterior && !ancora && dentroDe ? exigirElemento(dentroDe, 'dentroDe') : null;
       let faixa = exigirRaia(raia);
       // `dentroDe` uma RAIA junto da âncora é a raia dita (corrida por voz 2 de 04/12: "Revisar"

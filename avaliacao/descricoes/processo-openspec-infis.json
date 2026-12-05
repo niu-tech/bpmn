@@ -91,6 +91,12 @@
         "Abrir OpenSpec"
       ]
     ],
+    "resposta": {
+      "já está na base": { "Não": "Cadastrar", "Sim": "mudança nova" },
+      "mudança nova": { "Sim": "Abrir OpenSpec", "Não": "Retomar" },
+      "concluídas": { "Não": "Implementar", "Sim": "Validar" },
+      "aceita": { "Não": "Ajustar", "Sim": "Arquivar" }
+    },
     "tipoDe": {
       "ServiceTask": [
         "Registrar andamento"

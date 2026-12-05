@@ -831,6 +831,18 @@ testAsync('`entre` sem fluxo entre os dois é `sem_lugar` com os dois ids — e 
   assert.deepEqual(g.chamadas.filter((c) => c.fn === 'createShape'), []);
 });
 
+testAsync('`depoisDe` uma SETA é recusado com as duas pontas dela, e nada é desenhado (pobre 4 de 05/12)', async () => {
+  // O modelo pediu o fim "depois de Flow_1872ssg": o bpmn-js criou a forma sem posição, estourou
+  // no SVG e deixou um fim solto no desenho, com o tutor dizendo que não deu.
+  const g = montarGeometria();
+  const seta = g.primeira.outgoing[0];
+  await assert.rejects(
+    () => g.exec.criar_elemento({ tipo: 'EndEvent', nome: 'Entregue', depoisDe: seta.id }),
+    (e) => e.nome === ERROS_ESCRITA.TIPO_INVALIDO && /Task_1/.test(e.message) && /Task_2/.test(e.message),
+  );
+  assert.deepEqual(g.chamadas.filter((c) => c.fn === 'createShape' || c.fn === 'appendShape'), []);
+});
+
 testAsync('`entre` com um id só é `tipo_invalido`', async () => {
   const g = montarGeometria();
 

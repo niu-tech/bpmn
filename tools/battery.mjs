@@ -280,6 +280,18 @@ window.__caixa = (id) => {
 // raias dividem borda. Contar isso como sobreposicao reprovava o produto por fazer
 // exatamente o que o bpmn-js faz — e escondia a pergunta que importa: nasceu por cima de
 // outra TAREFA?
+// A PONTA SOLTA: a seta que começa ou termina longe da forma, medida na TELA, no traço desenhado.
+// Folga proporcional à forma (a tela muda de zoom): com 6 px fixos, a ponta solta passava.
+window.__soltas = (d) => {
+  const perto = (p, c) => { if (!c) return false; const F = Math.max(1.5, 0.06 * Math.min(c.w, c.h)); return p.x >= c.x - F && p.x <= c.x + c.w + F && p.y >= c.y - F && p.y <= c.y + c.h + F; };
+  return d.ligacoes.filter((l) => /SequenceFlow/.test(l.tipo || 'SequenceFlow')).filter((l) => {
+    const p = document.querySelector('g.djs-connection[data-element-id="' + l.id + '"] .djs-visual > path');
+    if (!p) return false;
+    const m = p.getScreenCTM(); const t = p.getTotalLength();
+    const ponto = (s) => { const q = p.getPointAtLength(s); return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f }; };
+    return !perto(ponto(0), window.__caixa(l.de)) || !perto(ponto(t), window.__caixa(l.para));
+  }).map((l) => l.de + '->' + l.para);
+};
 window.__conteiner = (id) => {
   const n = document.querySelector('g.djs-shape[data-element-id="' + id + '"]');
   const hit = n && n.querySelector('.djs-hit');
@@ -1732,15 +1744,7 @@ CENARIOS.push({
        .filter((n) => { const c = window.__caixa(n.id); return c && !raias.some((l) => cabe(l, c)); })
        .map((n) => n.nome || n.id);
      // E as setas ACOMPANHAM: crescer a raia descia as formas e deixava as setas no lugar antigo.
-     // Folga proporcional à forma (a tela muda de zoom): com 6 px fixos, a ponta solta passava.
-     const perto = (p, c) => { if (!c) return false; const F = Math.max(1.5, 0.06 * Math.min(c.w, c.h)); return p.x >= c.x - F && p.x <= c.x + c.w + F && p.y >= c.y - F && p.y <= c.y + c.h + F; };
-     const soltas = d.ligacoes.filter((l) => /SequenceFlow/.test(l.tipo || 'SequenceFlow')).filter((l) => {
-       const p = document.querySelector('g.djs-connection[data-element-id="' + l.id + '"] .djs-visual > path');
-       if (!p) return false;
-       const m = p.getScreenCTM(); const t = p.getTotalLength();
-       const ponto = (s) => { const q = p.getPointAtLength(s); return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f }; };
-       return !perto(ponto(0), window.__caixa(l.de)) || !perto(ponto(t), window.__caixa(l.para));
-     }).map((l) => l.de + '->' + l.para);
+     const soltas = window.__soltas(d);
      // A seta reta entre as duas de baixo passa NO MEIO delas. Sem o conserto (SetaAcompanhaRaia)
      // ela ficava 2 px acima da caixa que desceu: "encosta" na borda e o teste de cima não via.
      const idDe = (nm) => d.nos.find((n) => n.nome === nm)?.id;
@@ -1750,6 +1754,68 @@ CENARIOS.push({
      const m0 = p0?.getScreenCTM(); const q0 = p0?.getPointAtLength(0);
      const desvio = p0 && cc ? Math.abs((q0.x * m0.b + q0.y * m0.d + m0.f) - (cc.y + cc.h / 2)) : 99;
      return { ok: r && r.ok === true && s && s.ok === true && naDivisa.length === 0 && soltas.length === 0 && desvio < 2, naDivisa, soltas, desvio };`,
+  ],
+});
+
+const XML_PONTA_VELHA = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"',
+  ' xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"',
+  ' xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"',
+  ' xmlns:di="http://www.omg.org/spec/DD/20100524/DI"',
+  ' id="Defs_velha" targetNamespace="http://bpmn.io/schema/bpmn">',
+  '  <bpmn:process id="Process_velha" isExecutable="false">',
+  '    <bpmn:startEvent id="Inicio" name="Task recebida"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>',
+  '    <bpmn:task id="Conferir" name="Conferir"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:exclusiveGateway id="Gw" name="Na base?"><bpmn:incoming>F2</bpmn:incoming><bpmn:incoming>F4</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing></bpmn:exclusiveGateway>',
+  '    <bpmn:task id="Cadastrar" name="Cadastrar"><bpmn:incoming>F3</bpmn:incoming><bpmn:outgoing>F4</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:sequenceFlow id="F1" sourceRef="Inicio" targetRef="Conferir" />',
+  '    <bpmn:sequenceFlow id="F2" sourceRef="Conferir" targetRef="Gw" />',
+  '    <bpmn:sequenceFlow id="F3" name="Nao" sourceRef="Gw" targetRef="Cadastrar" />',
+  '    <bpmn:sequenceFlow id="F4" sourceRef="Cadastrar" targetRef="Gw" />',
+  '  </bpmn:process>',
+  '  <bpmndi:BPMNDiagram id="Diag_velha">',
+  '    <bpmndi:BPMNPlane id="Plane_velha" bpmnElement="Process_velha">',
+  '      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="300" y="327" width="36" height="36" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Conferir_di" bpmnElement="Conferir"><dc:Bounds x="420" y="305" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Gw_di" bpmnElement="Gw" isMarkerVisible="true"><dc:Bounds x="585" y="320" width="50" height="50" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Cadastrar_di" bpmnElement="Cadastrar"><dc:Bounds x="700" y="305" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="336" y="345" /><di:waypoint x="420" y="345" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="520" y="345" /><di:waypoint x="585" y="345" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="635" y="345" /><di:waypoint x="700" y="345" /></bpmndi:BPMNEdge>',
+  // A volta com a PONTA VELHA, como ficou na corrida 30: 15 px abaixo do losango.
+  '      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4"><di:waypoint x="700" y="385" /><di:waypoint x="635" y="385" /></bpmndi:BPMNEdge>',
+  '    </bpmndi:BPMNPlane>',
+  '  </bpmndi:BPMNDiagram>',
+  '</bpmn:definitions>',
+].join('\n');
+
+/**
+ * A PONTA VELHA NÃO VOLTA (corrida 30 de 05/12). A volta "Cadastrar → Projeto já está na base?"
+ * terminava 15 px abaixo do losango, e o ArrumaSetas refazia a rota a cada comando sem consertar:
+ * o traçador do bpmn-js recomeça das pontas que a seta já tinha, e a ponta fora da forma voltava
+ * igual. O portão carrega a seta assim, faz um comando qualquer e pede a ponta no losango.
+ */
+CENARIOS.push({
+  nome: 'a ponta que ficou fora da forma volta para ela no comando seguinte (corrida 30)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `${MEDIR_SOBREPOSICAO}
+     const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_PONTA_VELHA)}], 'velha.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Gw'); i++) await new Promise((r) => setTimeout(r, 250));
+     await new Promise((res) => setTimeout(res, 300));
+     // O portão vê o defeito antes: sem isto, "nenhuma solta" depois não provaria nada.
+     const antes = window.__soltas(window.__bpmnAssist.desenho);
+     const r = await F('criar_elemento', { tipo: 'Task', nome: 'Outro passo' });
+     await new Promise((res) => setTimeout(res, 300));
+     const depois = window.__soltas(window.__bpmnAssist.desenho);
+     return { ok: r && r.ok === true && antes.includes('Cadastrar->Gw') && depois.length === 0, antes, depois };`,
   ],
 });
 
@@ -1844,6 +1910,32 @@ CENARIOS.push({
        // E a conversa NAO morreu: o aluno continua podendo escrever.
        podeEscrever: document.querySelector('.bpmn-assist__composer textarea')?.disabled === false,
      };`,
+  ],
+});
+
+/**
+ * O DESFAZER DO TUTOR NÃO É DO ALUNO (chamado 4 de 05/12). O modelo errou uma decisão, chamou
+ * `desfazer` e a página contou ao modelo, 18 vezes, que "o aluno desfez a última mudança". A guarda
+ * do canal olhava só o estado 'tool', e a ferramenta que escreve no desenho roda em 'escrevendo'.
+ */
+CENARIOS.push({
+  nome: 'canal da pagina: o desfazer do TUTOR nao vira "o aluno desfez"',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    CONECTAR,
+    `
+    const A = window.__bpmnAssist;
+    const F = (n, a) => A.ferramenta(n, a);
+    const base = A.desenho.nos.find((n) => n.tipo === 'Task' && n.nome);
+    const criou = await F('criar_elemento', { tipo: 'Task', nome: 'Passo do tutor', depoisDe: base.id });
+    await new Promise((r) => setTimeout(r, 300));
+    const antes = A.eventos.length;
+    const desfez = await F('desfazer', { quantos: 1 });
+    await new Promise((r) => setTimeout(r, 900));
+    const notas = A.eventos.slice(antes).filter((e) => e.key.startsWith('pagina.') && /desfez/.test(String(e.detail ?? '')))
+      .map((e) => e.key + ' ' + String(e.detail).slice(0, 60));
+    return { ok: criou?.ok === true && desfez?.ok === true && notas.length === 0, notas };`,
   ],
 });
 

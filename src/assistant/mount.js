@@ -132,14 +132,16 @@ export function mountAssistant({
    * O canal da PÁGINA (change `close-the-loop-with-the-canvas`): seleção, import e Ctrl+Z do
    * aluno chegam ao modelo marcados como fato da tela, nunca como fala dele.
    *
-   * ⚠ `ocupado` é o estado `tool`: enquanto uma ferramenta roda, tudo o que muda no canvas é o
-   * AGENTE mexendo. Sem essa guarda, cada criação dele viraria um "o aluno selecionou…" — o
-   * agente contando a própria ação de volta e decidindo em cima dela.
+   * ⚠ `ocupado` é o estado `tool` OU `escrevendo`: enquanto uma ferramenta roda, tudo o que muda
+   * no canvas é o AGENTE mexendo. Sem essa guarda, cada criação dele viraria um "o aluno
+   * selecionou…" — o agente contando a própria ação de volta e decidindo em cima dela. O
+   * `escrevendo` (o selo de quem escreve no desenho) ficou fora quando nasceu, e o `desfazer` do
+   * tutor chegou ao modelo como "o aluno desfez", 18 vezes (chamado 4 de 05/12).
    */
   const daPagina = ligarAnunciosDaPagina({
     acesso,
     anunciar: (frase) => session.anunciarNaPagina(frase),
-    ocupado: () => session.state === 'tool',
+    ocupado: () => session.state === 'tool' || session.state === 'escrevendo',
   });
 
   widget = createWidget({ session, credentials });

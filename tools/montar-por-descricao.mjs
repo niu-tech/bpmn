@@ -339,6 +339,21 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
     if (!fa || !fb) continue; // o nome que falta ja' e' defeito do raiaDe
     if (depois(fa).has(fb.id) !== deveIr) defeitos.push({ tipo: 'ordem', onde: `${nome(fa.id)} -> ${nome(fb.id)}`, porque: deveIr ? 'nao se chega de um ao outro pelas setas' : 'o caminho passa por um passo de outro caminho' });
   }
+  // A RESPOSTA leva ao passo dito. No chamado 4 de 05/12 o "volta para Gerar" foi no "Sim" e o
+  // "Nao" seguia de "Ajustar" para "Revisar": toda seta existia e toda ordem fechava, e o processo
+  // dizia o contrario da fala. `resposta`: { "<pergunta>": { "<rotulo>": "<primeiro passo>" } }.
+  for (const [pergunta, respostas] of Object.entries(esperado.resposta ?? {})) {
+    const g = achar(pergunta);
+    if (!g) { defeitos.push({ tipo: 'esperado', onde: `"${pergunta}"`, porque: 'nenhum elemento com esse nome' }); continue; }
+    for (const [rotulo, trecho] of Object.entries(respostas)) {
+      const s = seq.find((x) => x.de === g.id && palavras(x.nome ?? '').join(' ') === palavras(rotulo).join(' '));
+      if (!s) { defeitos.push({ tipo: 'resposta', onde: nome(g.id), porque: `nao tem a resposta "${rotulo}"` }); continue; }
+      // A juncao nao e' passo: segue por ela ate' o primeiro que e'.
+      let id = s.para; const vistos = new Set();
+      for (let sai; !vistos.has(id) && /Gateway/.test(porId[id]?.tipo ?? '') && (sai = seq.filter((x) => x.de === id)).length === 1; id = sai[0].para) vistos.add(id);
+      if (achar(trecho)?.id !== id) defeitos.push({ tipo: 'resposta', onde: `${nome(g.id)} -> "${rotulo}"`, porque: `leva a ${nome(id)}, e a fala diz "${trecho}"` });
+    }
+  }
   // Seta por cima de seta: 6 pontos colados (~36 px) ja' escondem uma das duas.
   for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) {
     const b = new Set(seq[j].pontos.map(([x, y]) => `${Math.round(x / 4)},${Math.round(y / 4)}`));
@@ -546,6 +561,12 @@ function autoteste() {
   ok(tipos(irmas) === 'seta', `saidas irmas cruzando acusou: ${tipos(irmas)}`);
   irmas.setas[3].vertices = [[285, 65], [285, 240], [400, 240]];
   ok(tipos(irmas) === '', `saidas irmas que nao se cruzam acusou: ${tipos(irmas)}`);
+  // A RESPOSTA leva ao passo dito: "Sim" e "Nao" trocados fecham toda seta e toda ordem (chamado 4).
+  const resposta = { resposta: { 'Ok?': { Sim: 'Fim', 'Não': 'Corrigir' } } };
+  const tiposCom = (d, e) => [...new Set(julgar(d, e).defeitos.map((x) => x.tipo))].sort().join(',');
+  ok(tiposCom(limpo, resposta) === '', `respostas certas acusou: ${tiposCom(limpo, resposta)}`);
+  const trocadas = structuredClone(limpo); trocadas.setas[2].nome = 'Não'; trocadas.setas[3].nome = 'Sim';
+  ok(tiposCom(trocadas, resposta) === 'resposta', `respostas trocadas acusou: ${tiposCom(trocadas, resposta)}`);
   console.log('autoteste ok: o juiz ve gateway sem resposta, enchimento, ponta solta e seta atravessando.');
 }
 

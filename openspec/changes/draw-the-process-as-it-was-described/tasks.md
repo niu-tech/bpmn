@@ -124,10 +124,15 @@
 
 ## 6. A skill de representar processo, no kit (pedido do dono, 04/12)
 
-- [ ] 6.1 Skill no kit (`kit-de-trabalho`) que recebe a descrição de um fluxo, monta o desenho pelo
+- [x] 6.1 Skill no kit (`kit-de-trabalho`) que recebe a descrição de um fluxo, monta o desenho pelo
       tutor DO SITE e confere com o juiz, corrida após corrida, até sair sem defeito
-- [ ] 6.2 Quando o desenho errar por falha da ferramenta, o conserto vai para este repositório (o
+      Feito (05/12): `representar-processo` no kit (v0.20.0, `testar.ps1` passa). O roteiro do fluxo
+      fica no kit, que é privado, e a corrida roda daqui (`tools/montar-por-descricao.mjs <roteiro>`):
+      o processo de quem usa não entra neste repositório, que é público
+- [x] 6.2 Quando o desenho errar por falha da ferramenta, o conserto vai para este repositório (o
       TCC), com teste e portão, como nestes blocos: a skill evolui o projeto ao usá-lo
+      Feito (05/12): a regra está no passo a passo da skill, e o primeiro uso (6.3) já a seguiu: as
+      saídas irmãs que se cruzavam viraram regra do roteador e família do juiz, com teste
 - [ ] 6.3 Primeiro uso: o fluxo da skill de chamadas que o dono construiu
 
 ## 7. Legibilidade e escolha dos elementos: o tutor completa quem não conhece BPMN (pedido do dono, 04/12)
