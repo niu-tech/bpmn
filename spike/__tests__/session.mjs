@@ -782,10 +782,11 @@ test('com alca, reabrir RETOMA a mesma sessao em vez de comecar outra', () => {
   ws.emit({ sessionResumptionUpdate: { newHandle: 'alca-123', resumable: true } });
   assert.equal(session.resumptionHandle, 'alca-123', 'a alca do servidor fica guardada');
 
-  // Queda: silencio depois de um turno fecha o socket e reabre com recuo.
+  // Queda DA REDE (1006) reabre com recuo e a alca. O silencio NAO: ele reabre sem ela, porque a
+  // geracao travada mora na sessao do servidor (chamados 5 e 6 de 05/12; teste em despacho.mjs).
   session.ask('p');
   ws.emit({ serverContent: { outputTranscription: { text: 'oi' } } });
-  clock.flush();
+  ws.serverClose(1006, '');
   clock.flush();
   const novo = MockSocket.instances.at(-1);
   assert.notEqual(novo, ws, 'abriu outro socket');

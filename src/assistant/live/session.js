@@ -272,6 +272,10 @@ export function createSession({
      */
     turnTimer = clock.setTimeout(() => {
       ev('state', 'silencio', `sem resposta em ${cfg.idleTurnTimeoutMs} ms — reabrindo a sessão`);
+      // A geração travada mora na sessão DO SERVIDOR: reabrir com a alça a trazia de volta, e
+      // nenhum turno respondia mais (chamados 5 e 6 de 05/12). Sem a alça, o setup aceito chega
+      // com `retomou: false` e o gerente semeia o histórico nosso na sessão nova.
+      resumptionHandle = null;
       try {
         ws?.close(CODIGO_SILENCIO, 'silencio');
       } catch (err) {

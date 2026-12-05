@@ -205,6 +205,39 @@ await (async () => {
     forgetSecrets();
   });
 
+  await testAsync('silencio reabre SEM a alca: a sessao travada no servidor nao volta (chamados 5 e 6 de 05/12)', async () => {
+    // O relogio de silencio fechava e reabria COM a alca de retomada, e o servidor devolvia a
+    // mesma sessao, travada: cada pergunta seguinte saia e nada voltava ("o modelo encerrou o
+    // turno sem responder", tres vezes). Sem a alca, a sessao nova nasce com o historico nosso.
+    const d = createToolDispatcher({ permitido: tudoPermitido, executores: {} });
+    const clock = fakeClock();
+    const session = createSession({
+      apiKey: 'AQ.CHAVE-SINTETICA-DO-DESPACHO-NAO-E-DE-NINGUEM-01',
+      socketFactory: mockFactory(),
+      dispatcher: d,
+      clock,
+      idleTurnTimeoutMs: 1000,
+      setupOptions: { systemInstruction: 'prompt de teste' },
+    });
+    session.start();
+    const ws = MockSocket.instances.at(-1);
+    ws.open();
+    ws.emit({ setupComplete: {} });
+    ws.emit({ sessionResumptionUpdate: { newHandle: 'ALCA-1', resumable: true } });
+    session.ask('faz ai');
+    clock.flush();                       // o servidor calou: o relogio fecha o socket
+    await new Promise((r) => setTimeout(r, 0));
+    clock.flush();                       // o recuo da reconexao
+    const nova = MockSocket.instances.at(-1);
+    assert.notEqual(nova, ws, 'reabriu um socket novo');
+    nova.open();
+    const [setup] = nova.framesOf('setup');
+    assert.ok(setup, 'o socket novo mandou o setup');
+    assert.deepEqual(setup.setup.sessionResumption, {}, 'sem a alca da sessao travada');
+    session.close();
+    forgetSecrets();
+  });
+
   await testAsync('fechar a sessao no meio nao envia resposta em socket morto', async () => {
     let liberar;
     const d = createToolDispatcher({
