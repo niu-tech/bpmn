@@ -160,12 +160,16 @@ export function TrocaDePonta(eventBus, modeling, elementRegistry) {
   CommandInterceptor.call(this, eventBus);
   this.postExecuted('connection.create', 150, ({ context }) => {
     const nova = context?.connection;
-    const g = nova?.source;
-    if (!nova?.waypoints || !nova.target || nova.type !== 'bpmn:SequenceFlow' || !/Gateway$/.test(g?.type ?? '')) return;
-    for (const irma of (g.outgoing ?? []).filter((c) => c !== nova && c.type === 'bpmn:SequenceFlow' && c.waypoints && c.target)) {
+    if (!nova?.waypoints || !nova.source || !nova.target || nova.type !== 'bpmn:SequenceFlow') return;
+    const saidas = (f) => (/Gateway$/.test(f.type ?? '') ? f.outgoing ?? [] : []);
+    // A CHEGADA numa decisão também escolhe junto com as saídas dela: o "Não" que nasceu antes
+    // pegou a ponta da esquerda, "Cadastrar", logo ao lado, entrou por baixo, e o "Não" ficou
+    // cortando a outra chegada (corrida 41 de 05/12).
+    const outras = [...saidas(nova.source), ...saidas(nova.target)];
+    for (const irma of outras.filter((c) => c !== nova && c.type === 'bpmn:SequenceFlow' && c.waypoints && c.target)) {
       try {
-        const t = trocarPontas({ pontos: nova.waypoints, ctx: contexto(elementRegistry, nova, g, nova.target) },
-          { pontos: irma.waypoints, ctx: contexto(elementRegistry, irma, g, irma.target) });
+        const t = trocarPontas({ pontos: nova.waypoints, ctx: contexto(elementRegistry, nova, nova.source, nova.target) },
+          { pontos: irma.waypoints, ctx: contexto(elementRegistry, irma, irma.source, irma.target) });
         if (t) { modeling.updateWaypoints(nova, t.nova); modeling.updateWaypoints(irma, t.irma); }
       } catch { /* trocar é melhoria: nunca derruba a ligação */ }
     }
@@ -194,6 +198,12 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
       // por dentro dele. O trecho ao lado do qual o rótulo está fica a FOLGA dele, e não cruza.
       if (e.waypoints) return comSetas && e.waypoints.slice(1).some((p, i) => cruza(e.waypoints[i], p, perto));
       if (e.labelTarget) return e.width > 0 && toca(perto, e);
+      // A DIVISA entre raias (e a borda do pool) cortava o texto ao meio: "Faltam" de um lado e
+      // "informações?" do outro (chamados 13, 14 e 19 de 05/12).
+      if (/^bpmn:(Lane|Participant)$/.test(e.type)) {
+        return perto.x < e.x + e.width && perto.x + perto.width > e.x
+          && [e.y, e.y + e.height].some((y) => perto.y - 1 < y && perto.y + perto.height + 1 > y);
+      }
       if (!FLUXO.test(e.type)) return false;
       return toca(perto, { x: e.x - 8, y: e.y - 8, width: e.width + 16, height: e.height + 16 });
     });

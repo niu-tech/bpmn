@@ -430,9 +430,11 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
   for (const l of formas.filter((f) => f.tipo === 'Lane' && f.nome)) raiasPorNome.set(palavras(l.nome).join(' '), (raiasPorNome.get(palavras(l.nome).join(' ')) ?? 0) + 1);
   for (const [n, q] of raiasPorNome) if (q > 1) defeitos.push({ tipo: 'raia', onde: `"${n}"`, porque: `${q} raias com o mesmo nome` });
   // Rotulo cortado pela borda de uma raia, ou com uma seta alheia passando por dentro dele.
+  // A raia pelo retangulo VISIVEL: a caixa do grupo leva o contorno de selecao, uns px para fora, e
+  // "Faltam informacoes?" cortado pela divisa passava como dentro (chamados 13, 14 e 19 de 05/12).
   const so = formas.filter((f) => f.tipo === 'Lane' && f.caixa);
   for (const r of rotulos) {
-    if (so.length && !so.some((l) => contem(l.caixa, r.caixa))) defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: 'cortado pela borda de uma raia' });
+    if (so.length && !so.some((l) => contem(l.contorno ?? l.caixa, r.caixa))) defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: 'cortado pela borda de uma raia' });
     for (const s of seq) {
       if (s.id === r.dono || s.de === r.dono || s.para === r.dono) continue;
       if (s.pontos.some(([x, y]) => x > r.caixa.x + 2 && x < r.caixa.x + r.caixa.w - 2 && y > r.caixa.y + 2 && y < r.caixa.y + r.caixa.h - 2)) {

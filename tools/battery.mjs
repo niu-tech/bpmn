@@ -1900,6 +1900,158 @@ CENARIOS.push({
   ],
 });
 
+// O nome da pergunta em cima do losango, a 35 px da divisa da raia: a linha cortava "Faltam" de
+// "informacoes?" (chamados 13, 14 e 19 de 05/12). A geometria e' a do chamado 19.
+const XML_NOME_NA_DIVISA = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"',
+  ' xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"',
+  ' xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"',
+  ' xmlns:di="http://www.omg.org/spec/DD/20100524/DI"',
+  ' id="Defs_divisa" targetNamespace="http://bpmn.io/schema/bpmn">',
+  '  <bpmn:collaboration id="Colab_divisa"><bpmn:participant id="Pool" name="Atendimento" processRef="Process_divisa" /></bpmn:collaboration>',
+  '  <bpmn:process id="Process_divisa" isExecutable="false">',
+  '    <bpmn:laneSet id="LaneSet_divisa">',
+  '      <bpmn:lane id="LaneDev" name="Dev" />',
+  '      <bpmn:lane id="LaneSkill" name="Skill"><bpmn:flowNodeRef>Triar</bpmn:flowNodeRef><bpmn:flowNodeRef>Gw</bpmn:flowNodeRef><bpmn:flowNodeRef>Enviar</bpmn:flowNodeRef><bpmn:flowNodeRef>Montar</bpmn:flowNodeRef></bpmn:lane>',
+  '      <bpmn:lane id="LaneResp" name="Responsavel" />',
+  '    </bpmn:laneSet>',
+  '    <bpmn:task id="Triar" name="Triar chamado"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:exclusiveGateway id="Gw" name="Faltam dados?"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing><bpmn:outgoing>F3</bpmn:outgoing></bpmn:exclusiveGateway>',
+  '    <bpmn:task id="Enviar" name="Enviar perguntas"><bpmn:incoming>F2</bpmn:incoming></bpmn:task>',
+  '    <bpmn:task id="Montar" name="Montar repositorio"><bpmn:incoming>F3</bpmn:incoming></bpmn:task>',
+  '    <bpmn:sequenceFlow id="F1" sourceRef="Triar" targetRef="Gw" />',
+  '    <bpmn:sequenceFlow id="F2" name="Sim" sourceRef="Gw" targetRef="Enviar" />',
+  '    <bpmn:sequenceFlow id="F3" name="Nao" sourceRef="Gw" targetRef="Montar" />',
+  '  </bpmn:process>',
+  '  <bpmndi:BPMNDiagram id="Diag_divisa">',
+  '    <bpmndi:BPMNPlane id="Plane_divisa" bpmnElement="Colab_divisa">',
+  '      <bpmndi:BPMNShape id="Pool_di" bpmnElement="Pool" isHorizontal="true"><dc:Bounds x="93" y="-5" width="1000" height="510" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="LaneDev_di" bpmnElement="LaneDev" isHorizontal="true"><dc:Bounds x="123" y="-5" width="970" height="250" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="LaneSkill_di" bpmnElement="LaneSkill" isHorizontal="true"><dc:Bounds x="123" y="245" width="970" height="140" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="LaneResp_di" bpmnElement="LaneResp" isHorizontal="true"><dc:Bounds x="123" y="385" width="970" height="120" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Triar_di" bpmnElement="Triar"><dc:Bounds x="420" y="265" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Gw_di" bpmnElement="Gw" isMarkerVisible="true"><dc:Bounds x="585" y="280" width="50" height="50" />',
+  '        <bpmndi:BPMNLabel><dc:Bounds x="576" y="242" width="67" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Enviar_di" bpmnElement="Enviar"><dc:Bounds x="700" y="265" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Montar_di" bpmnElement="Montar"><dc:Bounds x="840" y="265" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="520" y="305" /><di:waypoint x="585" y="305" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="635" y="305" /><di:waypoint x="700" y="305" />',
+  '        <bpmndi:BPMNLabel><dc:Bounds x="645" y="281" width="19" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="610" y="330" /><di:waypoint x="610" y="370" /><di:waypoint x="890" y="370" /><di:waypoint x="890" y="345" />',
+  '        <bpmndi:BPMNLabel><dc:Bounds x="620" y="340" width="21" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>',
+  '    </bpmndi:BPMNPlane>',
+  '  </bpmndi:BPMNDiagram>',
+  '</bpmn:definitions>',
+].join('\n');
+
+CENARIOS.push({
+  nome: 'o nome da pergunta sai de cima da divisa da raia (chamado 19)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `${MEDIR_SOBREPOSICAO}
+     const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_NOME_NA_DIVISA)}], 'divisa.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Gw'); i++) await new Promise((r) => setTimeout(r, 250));
+     await new Promise((res) => setTimeout(res, 300));
+     const texto = () => { const t = document.querySelector('g.djs-shape[data-element-id="Gw_label"] text')?.getBoundingClientRect(); return t && { x: t.left, y: t.top, w: t.width, h: t.height }; };
+     // O retangulo VISIVEL da raia: a caixa do grupo inclui o contorno de selecao, 6 px para fora.
+     const borda = () => document.querySelector('g.djs-shape[data-element-id="LaneSkill"] .djs-visual > rect')?.getBoundingClientRect().top;
+     const corta = () => { const t = texto(); const b = borda(); return !!t && b != null && t.y < b && t.y + t.h > b; };
+     const toca = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+     // O portao ve o defeito antes: sem isto, "fora da divisa" depois nao provaria nada.
+     const antes = corta();
+     const r = await F('renomear', { id: 'Gw', nome: 'Faltam informações?' });
+     await new Promise((res) => setTimeout(res, 300));
+     const depois = corta();
+     const sobre = ['Triar', 'Enviar', 'Montar'].filter((id) => toca(texto(), window.__caixa(id)));
+     return { ok: r && r.ok === true && antes && !depois && sobre.length === 0, antes, depois, sobre, texto: texto(), borda: borda() };`,
+  ],
+});
+
+// A segunda decisao ja com as duas saidas, o "Nao" pela ponta da esquerda, e a chegada de "Cadastrar"
+// ainda por fazer: ela entrava por baixo, e o "Nao" ficava cortando a chegada de cima (corrida 41).
+const XML_CHEGADA_NA_DECISAO = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"',
+  ' xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"',
+  ' xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"',
+  ' xmlns:di="http://www.omg.org/spec/DD/20100524/DI"',
+  ' id="Defs_chegada" targetNamespace="http://bpmn.io/schema/bpmn">',
+  '  <bpmn:collaboration id="Colab_chegada"><bpmn:participant id="Pool" name="Time" processRef="Process_chegada" /></bpmn:collaboration>',
+  '  <bpmn:process id="Process_chegada" isExecutable="false">',
+  '    <bpmn:laneSet id="LaneSet_chegada">',
+  '      <bpmn:lane id="LanePessoa" name="Pessoa"><bpmn:flowNodeRef>Abrir</bpmn:flowNodeRef><bpmn:flowNodeRef>Retomar</bpmn:flowNodeRef></bpmn:lane>',
+  '      <bpmn:lane id="LaneClaude" name="Claude"><bpmn:flowNodeRef>Conferir</bpmn:flowNodeRef><bpmn:flowNodeRef>Gw1</bpmn:flowNodeRef><bpmn:flowNodeRef>Cadastrar</bpmn:flowNodeRef><bpmn:flowNodeRef>Gw2</bpmn:flowNodeRef><bpmn:flowNodeRef>Acrescentar</bpmn:flowNodeRef></bpmn:lane>',
+  '    </bpmn:laneSet>',
+  '    <bpmn:task id="Conferir" name="Conferir estado"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:exclusiveGateway id="Gw1" name="Ja esta na base?"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing><bpmn:outgoing>F3</bpmn:outgoing></bpmn:exclusiveGateway>',
+  '    <bpmn:task id="Cadastrar" name="Cadastrar projeto"><bpmn:incoming>F2</bpmn:incoming></bpmn:task>',
+  '    <bpmn:exclusiveGateway id="Gw2" name="E uma mudanca nova?"><bpmn:incoming>F3</bpmn:incoming><bpmn:outgoing>F4</bpmn:outgoing><bpmn:outgoing>F5</bpmn:outgoing></bpmn:exclusiveGateway>',
+  '    <bpmn:task id="Abrir" name="Abrir a OpenSpec"><bpmn:incoming>F4</bpmn:incoming><bpmn:outgoing>F6</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:task id="Acrescentar" name="Acrescentar a spec"><bpmn:incoming>F6</bpmn:incoming></bpmn:task>',
+  '    <bpmn:task id="Retomar" name="Retomar a spec"><bpmn:incoming>F5</bpmn:incoming></bpmn:task>',
+  '    <bpmn:sequenceFlow id="F1" sourceRef="Conferir" targetRef="Gw1" />',
+  '    <bpmn:sequenceFlow id="F2" name="Nao" sourceRef="Gw1" targetRef="Cadastrar" />',
+  '    <bpmn:sequenceFlow id="F3" name="Sim" sourceRef="Gw1" targetRef="Gw2" />',
+  '    <bpmn:sequenceFlow id="F4" name="Sim" sourceRef="Gw2" targetRef="Abrir" />',
+  '    <bpmn:sequenceFlow id="F5" name="Nao" sourceRef="Gw2" targetRef="Retomar" />',
+  '    <bpmn:sequenceFlow id="F6" sourceRef="Abrir" targetRef="Acrescentar" />',
+  '  </bpmn:process>',
+  '  <bpmndi:BPMNDiagram id="Diag_chegada">',
+  '    <bpmndi:BPMNPlane id="Plane_chegada" bpmnElement="Colab_chegada">',
+  '      <bpmndi:BPMNShape id="Pool_di" bpmnElement="Pool" isHorizontal="true"><dc:Bounds x="93" y="-5" width="1500" height="390" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="LanePessoa_di" bpmnElement="LanePessoa" isHorizontal="true"><dc:Bounds x="123" y="-5" width="1470" height="250" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="LaneClaude_di" bpmnElement="LaneClaude" isHorizontal="true"><dc:Bounds x="123" y="245" width="1470" height="140" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Conferir_di" bpmnElement="Conferir"><dc:Bounds x="420" y="265" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Gw1_di" bpmnElement="Gw1" isMarkerVisible="true"><dc:Bounds x="585" y="280" width="50" height="50" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Cadastrar_di" bpmnElement="Cadastrar"><dc:Bounds x="700" y="265" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Gw2_di" bpmnElement="Gw2" isMarkerVisible="true"><dc:Bounds x="885" y="280" width="50" height="50" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Abrir_di" bpmnElement="Abrir"><dc:Bounds x="1190" y="80" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Acrescentar_di" bpmnElement="Acrescentar"><dc:Bounds x="1340" y="265" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Retomar_di" bpmnElement="Retomar"><dc:Bounds x="1330" y="80" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="520" y="305" /><di:waypoint x="585" y="305" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="635" y="305" /><di:waypoint x="700" y="305" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="610" y="280" /><di:waypoint x="610" y="250" /><di:waypoint x="910" y="250" /><di:waypoint x="910" y="280" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4"><di:waypoint x="935" y="305" /><di:waypoint x="1240" y="305" /><di:waypoint x="1240" y="160" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5"><di:waypoint x="885" y="305" /><di:waypoint x="870" y="305" /><di:waypoint x="870" y="60" /><di:waypoint x="1380" y="60" /><di:waypoint x="1380" y="80" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6"><di:waypoint x="1290" y="120" /><di:waypoint x="1320" y="120" /><di:waypoint x="1320" y="305" /><di:waypoint x="1340" y="305" /></bpmndi:BPMNEdge>',
+  '    </bpmndi:BPMNPlane>',
+  '  </bpmndi:BPMNDiagram>',
+  '</bpmn:definitions>',
+].join('\n');
+
+CENARIOS.push({
+  nome: 'a chegada numa decisao escolhe a ponta junto com as saidas dela (corrida 41)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_CHEGADA_NA_DECISAO)}], 'chegada.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Gw2'); i++) await new Promise((r) => setTimeout(r, 250));
+     await new Promise((res) => setTimeout(res, 300));
+     // O traco desenhado, de 2 em 2 px, na TELA: duas setas se cortam onde um ponto de uma passa a
+     // menos de 1,5 px de um ponto da outra, longe das pontas.
+     const amostra = (id) => { const p = document.querySelector('g.djs-connection[data-element-id="' + id + '"] .djs-visual > path'); if (!p) return []; const n = p.getTotalLength(); const m = p.getScreenCTM(); const out = []; for (let s = 6; s < n - 6; s += 2) { const q = p.getPointAtLength(s); out.push({ x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f }); } return out; };
+     const cortam = (a, b) => { const A = amostra(a); const B = amostra(b); return A.some((p) => B.some((q) => Math.abs(p.x - q.x) < 1.5 && Math.abs(p.y - q.y) < 1.5)); };
+     const antes = cortam('F5', 'F3');
+     const r = await F('conectar', { de: 'Cadastrar', para: 'Gw2' });
+     await new Promise((res) => setTimeout(res, 300));
+     const nova = window.__bpmnAssist.desenho.ligacoes.find((l) => l.de === 'Cadastrar' && l.para === 'Gw2')?.id;
+     const depois = ['F3', 'F4', nova].filter((id) => id && cortam('F5', id));
+     return { ok: r && r.ok === true && antes && !!nova && depois.length === 0, antes, depois, nova };`,
+  ],
+});
+
 // A resposta comprida num vao de 65 px ate a tarefa: "Tem material" a 10 px da ponta entrava 8 px
 // nela (pobre 8 de 05/12).
 const XML_RESPOSTA_LONGA = [
