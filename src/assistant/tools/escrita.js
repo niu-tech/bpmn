@@ -1036,6 +1036,16 @@ export function criarExecutoresDeEscrita({
        * estava na chamada desde o começo, e o aluno ficaria com um gateway e um caminho só —
        * exatamente o desenho pela metade que a change do gateway existiu para consertar.
        */
+      // A decisão de escolha sem a pergunta sai um losango mudo: o "É uma mudança nova?" veio sem
+      // `pergunta` e foi desenhado assim (corrida 38 de 05/12). Paralelo e evento não perguntam nada.
+      if (!/^(ParallelGateway|EventBasedGateway)$/.test(String(tipo ?? '').replace(/^bpmn:/, ''))
+        && !(typeof pergunta === 'string' && pergunta.trim())) {
+        throw nomeado(
+          ERROS_ESCRITA.TIPO_INVALIDO,
+          'pergunta é o que a decisão pergunta, escrito no losango do jeito que o aluno disse '
+          + '("É uma mudança nova?"); sem ela ninguém sabe o que o "Sim" responde',
+        );
+      }
       const lista = Array.isArray(caminhos)
         ? caminhos.filter((c) => c && typeof c === 'object')
         : [];

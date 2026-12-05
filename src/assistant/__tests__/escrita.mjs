@@ -1658,7 +1658,7 @@ testAsync('os TETOS da decisao: caminhos e total de elementos', async () => {
 
   // Cinco caminhos: uma decisao que o aluno nao le.
   await assert.rejects(
-    () => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos: [1, 2, 3, 4, 5].map(umCaminho) }),
+    () => exec.criar_decisao({ pergunta: 'Qual?', depoisDe: 'StartEvent_1', caminhos: [1, 2, 3, 4, 5].map(umCaminho) }),
     new RegExp(`muitos_passos.*${TETO_DE_CAMINHOS}`),
   );
   // Dentro do teto de caminhos, mas estourando o de elementos (gateway + 12 passos).
@@ -1667,12 +1667,12 @@ testAsync('os TETOS da decisao: caminhos e total de elementos', async () => {
     passos: Array.from({ length: 6 }, (_, k) => ({ tipo: 'Task', nome: `T${i}-${k}` })),
   }));
   await assert.rejects(
-    () => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos: gordo }),
+    () => exec.criar_decisao({ pergunta: 'Qual?', depoisDe: 'StartEvent_1', caminhos: gordo }),
     new RegExp(`muitos_passos.*${TETO_DE_PASSOS}`),
   );
   // Caminho sem passo, sem `para` e sem `depois` nao leva a lugar nenhum (D3).
   await assert.rejects(
-    () => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos: [{ rotulo: 'Sim', passos: [] }] }),
+    () => exec.criar_decisao({ pergunta: 'Qual?', depoisDe: 'StartEvent_1', caminhos: [{ rotulo: 'Sim', passos: [] }] }),
     /tipo_invalido/,
   );
   await assert.rejects(() => exec.criar_decisao({ caminhos: [] }), /tipo_invalido/);
@@ -1808,6 +1808,18 @@ testAsync('ramificar com nome E para cria o passo e o liga ao destino (chamado 1
   assert.equal(tarefas(acesso).filter((x) => x === 'Revisar resultado').length, 1);
 });
 
+testAsync('criar_decisao sem a pergunta e recusa nomeada, sem desenhar nada (corrida 38 de 05/12)', async () => {
+  const { exec, mapa } = comInicio();
+  const quantos = mapa.size;
+  const caminhos = [{ rotulo: 'Sim', passos: [{ tipo: 'Task', nome: 'Abrir' }] }, { rotulo: 'Nao', passos: [{ tipo: 'Task', nome: 'Retomar' }] }];
+  await assert.rejects(() => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos }), /tipo_invalido: pergunta/);
+  await assert.rejects(() => exec.criar_decisao({ pergunta: '  ', depoisDe: 'StartEvent_1', caminhos }), /tipo_invalido: pergunta/);
+  assert.equal(mapa.size, quantos, 'desenhou o losango mudo');
+  // O paralelo nao pergunta nada.
+  const p = await exec.criar_decisao({ tipo: 'ParallelGateway', depoisDe: 'StartEvent_1', caminhos });
+  assert.ok(p.decisao?.id);
+});
+
 testAsync('D3: "se sim, segue direto" dito antes do proximo passo fica ABERTO e liga nele', async () => {
   const { exec, acesso } = comInicio();
   const d1 = await exec.criar_decisao({
@@ -1826,7 +1838,7 @@ testAsync('D3: "se sim, segue direto" dito antes do proximo passo fica ABERTO e 
   // Uma vez só: o passo seguinte não recebe outro "Sim".
   assert.equal(acesso.entradasESaidas(d2.caminhos[0].criados[0].id).entradas.length, 1);
   // Nenhum caminho levando a lugar algum continua recusado.
-  await assert.rejects(() => exec.criar_decisao({ depoisDe: 'StartEvent_1', caminhos: [{ rotulo: 'A', passos: [] }, { rotulo: 'B', passos: [] }] }), /tipo_invalido/);
+  await assert.rejects(() => exec.criar_decisao({ pergunta: 'Qual?', depoisDe: 'StartEvent_1', caminhos: [{ rotulo: 'A', passos: [] }, { rotulo: 'B', passos: [] }] }), /tipo_invalido/);
 });
 
 testAsync('D3: caminho aberto ja ligado vem no resultado da decisao, e ligar de novo nao duplica a seta', async () => {
