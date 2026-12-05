@@ -1509,9 +1509,22 @@ export function criarExecutoresDeEscrita({
 
       const volta = String(conexao.type) === 'bpmn:SequenceFlow' ? voltaLonga(origem, destino) : null;
       const semResposta = resposta ? null : semRespostaDe(origem, destino);
+      /**
+       * TAREFA COM DUAS SAÍDAS é paralelo no BPMN: as duas acontecem. No chamado 8 de 05/12 o modelo
+       * ligou "Rodar pré-validador" de volta a "Montar repositório" e direto a "Revisar", ao lado da
+       * decisão que já fazia essa escolha, e o desenho passou a dizer que tudo acontecia junto.
+       */
+      const irmas = String(conexao.type) !== 'bpmn:SequenceFlow' || /Gateway$/.test(String(origem.type)) ? []
+        : (origem.outgoing ?? []).filter((c) => c !== conexao && String(c?.type) === 'bpmn:SequenceFlow');
+      const paralelo = irmas.length
+        ? `"${nomeDe(origem) || origem.id}" já saía para ${irmas.map((c) => `"${nomeDe(c.target) || c.target?.id}"`).join(', ')}: `
+          + 'com esta seta, as saídas acontecem TODAS, ao mesmo tempo. Se é uma escolha, a seta sai da decisão; '
+          + 'se foi engano, desfazer'
+        : null;
       return {
         ligou: { de: resumir(origem), para: resumir(destino) },
         ...(resposta ? { resposta } : {}),
+        ...(paralelo ? { paralelo } : {}),
         ...(volta ? { voltaLonga: volta } : {}),
         ...(semResposta ? { semResposta } : {}),
         // `SequenceFlow` ou `MessageFlow`: quem decidiu foi a regra do BPMN dentro do bpmn-js.

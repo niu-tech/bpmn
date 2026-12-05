@@ -676,6 +676,37 @@ testAsync('mover para outra raia: o elemento vai para o MEIO da faixa e o pai pa
   assert.equal(movimentos[0].alvo, 'Lane_cima');
 });
 
+testAsync('mover para uma raia COM passos: vai para a linha deles, e não para o meio da faixa (chamado 7 de 05/12)', async () => {
+  const falso = processoComGeometria();
+  falso.guardar({
+    id: 'Task_cima', type: 'bpmn:Task', parent: falso.raiz, businessObject: { name: 'Atender' },
+    x: 120, y: 140, width: 100, height: 80, incoming: [], outgoing: [],
+  });
+  const g = montarGeometria(falso);
+
+  await g.exec.mover({ id: 'Task_2', dentroDe: 'Lane_cima' });
+
+  const depois = g.acesso.caixaDe('Task_2');
+  assert.equal(depois.y + depois.h / 2, 180, 'na linha de "Atender", e não no meio da faixa (200)');
+});
+
+testAsync('conectar uma SEGUNDA saída de tarefa avisa que vira paralelo (chamado 8 de 05/12)', async () => {
+  const falso = processoComGeometria();
+  falso.guardar({
+    id: 'Task_3', type: 'bpmn:Task', parent: falso.raiz, businessObject: { name: 'Revisar' },
+    x: 600, y: 330, width: 100, height: 80, incoming: [], outgoing: [],
+  });
+  const g = montarGeometria(falso);
+
+  const r = await g.exec.conectar({ de: 'Task_1', para: 'Task_3' });
+
+  assert.match(r.paralelo ?? '', /"Registrar pedido" já saía para "Despachar"/);
+  assert.match(r.paralelo, /decisão/);
+  // A primeira saída não é paralelo de nada.
+  const primeira = await g.exec.conectar({ de: 'Task_3', para: 'Task_2' });
+  assert.equal(primeira.paralelo, undefined);
+});
+
 testAsync('mover relativo anda passos de 80 px — a mesma grade do autoPlace do bpmn-js', async () => {
   const g = montarGeometria();
 

@@ -953,7 +953,10 @@ export function criarAcessoBpmn(modelador) {
       if (dentro) {
         const faixa = caixaDe(dentro);
         if (!faixa) throw new Error('sem_geometria');
-        delta = { x: 0, y: Math.round((faixa.y + faixa.h / 2) - (antes.y + antes.h / 2)) };
+        // Na RAIA, a linha dos passos dela (`linhaDa`), como ao criar: o meio da faixa muda quando
+        // ela cresce, e "Montar repositório" ficou 10 px abaixo da linha da raia (chamado 7 de 05/12).
+        const folha = dentro.type === 'bpmn:Lane' && !(dentro.children ?? []).some((f) => f.type === 'bpmn:Lane');
+        delta = { x: 0, y: Math.round((folha ? linhaDa(dentro) : faixa.y + faixa.h / 2) - (antes.y + antes.h / 2)) };
         // Trocar de POOL costuma pedir o x também: a coluna do pool de origem pode estar fora da
         // caixa do destino, e aí o elemento ficaria desenhado do lado de fora da faixa nova.
         if (antes.x < faixa.x || antes.x + antes.w > faixa.x + faixa.w) {
