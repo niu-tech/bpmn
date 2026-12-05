@@ -1900,6 +1900,63 @@ CENARIOS.push({
   ],
 });
 
+// A resposta comprida num vao de 65 px ate a tarefa: "Tem material" a 10 px da ponta entrava 8 px
+// nela (pobre 8 de 05/12).
+const XML_RESPOSTA_LONGA = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"',
+  ' xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"',
+  ' xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"',
+  ' xmlns:di="http://www.omg.org/spec/DD/20100524/DI"',
+  ' id="Defs_longa" targetNamespace="http://bpmn.io/schema/bpmn">',
+  '  <bpmn:process id="Process_longa" isExecutable="false">',
+  '    <bpmn:task id="Conferir" name="Conferir estoque"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:task>',
+  '    <bpmn:exclusiveGateway id="Gw" name="Tem no estoque?"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing><bpmn:outgoing>F3</bpmn:outgoing></bpmn:exclusiveGateway>',
+  '    <bpmn:task id="Separar" name="Separar e entregar material"><bpmn:incoming>F2</bpmn:incoming></bpmn:task>',
+  '    <bpmn:task id="Comprar" name="Pedir compra"><bpmn:incoming>F3</bpmn:incoming></bpmn:task>',
+  '    <bpmn:sequenceFlow id="F1" sourceRef="Conferir" targetRef="Gw" />',
+  '    <bpmn:sequenceFlow id="F2" name="Sim" sourceRef="Gw" targetRef="Separar" />',
+  '    <bpmn:sequenceFlow id="F3" name="Nao" sourceRef="Gw" targetRef="Comprar" />',
+  '  </bpmn:process>',
+  '  <bpmndi:BPMNDiagram id="Diag_longa">',
+  '    <bpmndi:BPMNPlane id="Plane_longa" bpmnElement="Process_longa">',
+  '      <bpmndi:BPMNShape id="Conferir_di" bpmnElement="Conferir"><dc:Bounds x="420" y="80" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Gw_di" bpmnElement="Gw" isMarkerVisible="true"><dc:Bounds x="585" y="95" width="50" height="50" />',
+  '        <bpmndi:BPMNLabel><dc:Bounds x="568" y="71" width="84" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Separar_di" bpmnElement="Separar"><dc:Bounds x="700" y="80" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNShape id="Comprar_di" bpmnElement="Comprar"><dc:Bounds x="700" y="190" width="100" height="80" /></bpmndi:BPMNShape>',
+  '      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="520" y="120" /><di:waypoint x="585" y="120" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="635" y="120" /><di:waypoint x="700" y="120" /></bpmndi:BPMNEdge>',
+  '      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="610" y="145" /><di:waypoint x="610" y="230" /><di:waypoint x="700" y="230" /></bpmndi:BPMNEdge>',
+  '    </bpmndi:BPMNPlane>',
+  '  </bpmndi:BPMNDiagram>',
+  '</bpmn:definitions>',
+].join('\n');
+
+CENARIOS.push({
+  nome: 'a resposta comprida num vao curto nao entra na tarefa (pobre 8)',
+  url: ALVO,
+  passos: [
+    PREPARAR,
+    `${MEDIR_SOBREPOSICAO}
+     const F = (n, a) => window.__bpmnAssist.ferramenta(n, a);
+     const entrada = document.querySelector('#bz-file-input');
+     const dt = new DataTransfer();
+     dt.items.add(new File([${JSON.stringify(XML_RESPOSTA_LONGA)}], 'longa.bpmn', { type: 'text/xml' }));
+     entrada.files = dt.files;
+     entrada.dispatchEvent(new Event('change'));
+     for (let i = 0; i < 40 && !window.__bpmnAssist.desenho.nos.some((n) => n.id === 'Gw'); i++) await new Promise((r) => setTimeout(r, 250));
+     await new Promise((res) => setTimeout(res, 300));
+     const r = await F('renomear', { id: 'F2', nome: 'Tem material' });
+     await new Promise((res) => setTimeout(res, 300));
+     const t = document.querySelector('g.djs-shape[data-element-id="F2_label"] text')?.getBoundingClientRect();
+     const texto = t && { x: t.left, y: t.top, w: t.width, h: t.height };
+     const toca = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+     const sobre = ['Separar', 'Comprar'].filter((id) => toca(texto, window.__caixa(id)));
+     return { ok: r && r.ok === true && !!texto && sobre.length === 0, sobre, texto, separar: window.__caixa('Separar') };`,
+  ],
+});
+
 // A pergunta com Sim para cima, Nao para baixo e a tarefa seguinte a 75 px: o bpmn-js leva o nome
 // para a direita, o unico lado sem seta, e ele fica por cima da tarefa (corrida 33 de 05/12).
 const XML_NOME_NA_TAREFA = [

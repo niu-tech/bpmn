@@ -245,10 +245,25 @@ export function RespostaNaSaida(eventBus, modeling, elementRegistry) {
     const trecho = (a, b) => [FOLGA, FOLGA + 25, FOLGA + 50]
       .filter((d) => d + 20 < Math.abs(b.x - a.x) + Math.abs(b.y - a.y))
       .flatMap((d) => lugaresNo(a, b, d));
+    /**
+     * Encostado no FIM do primeiro trecho, quando o nome não cabe depois da folga: "Tem material"
+     * (63 px) num vão de 65 px até a tarefa entrava 8 px nela (pobre 8 de 05/12). Até 8 px para trás
+     * do vértice, onde o canto do losango é vazio; por isso o próprio losango não conta.
+     */
+    const noFim = (a, b) => {
+      const k = a.x === b.x ? 'y' : 'x';
+      const tam = k === 'y' ? r.height : r.width;
+      const ini = b[k] > a[k] ? b[k] - FOLGA - tam : b[k] + FOLGA;
+      if ((b[k] > a[k] ? a[k] - ini : ini + tam - a[k]) > 8) return [];
+      return a.x === b.x
+        ? [a.x + FOLGA, a.x - FOLGA - r.width].map((x) => ({ x, y: ini }))
+        : [a.y - FOLGA - r.height, a.y + FOLGA].map((y) => ({ x: ini, y }));
+    };
     const lugares = [...trecho(w[0], w[1]), ...(w.length > 2 ? trecho(w[1], w[2]) : [])];
     if (!lugares.length) lugares.push(...lugaresNo(w[0], w[1], FOLGA));
     const caixas = lugares.map((p) => ({ ...p, width: r.width, height: r.height }));
-    const alvo = caixas.find((c) => livre(c, r)) ?? caixas[0];
+    const rentes = noFim(w[0], w[1]).map((p) => ({ ...p, width: r.width, height: r.height }));
+    const alvo = caixas.find((c) => livre(c, r)) ?? rentes.find((c) => livre(c, r, seta.source)) ?? caixas[0];
     const dx = Math.round(alvo.x - r.x); const dy = Math.round(alvo.y - r.y);
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) modeling.moveShape(r, { x: dx, y: dy });
   };
