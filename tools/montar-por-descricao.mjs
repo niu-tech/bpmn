@@ -209,6 +209,9 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
     const entra = seq.filter((s) => s.para === f.id); const sai = seq.filter((s) => s.de === f.id);
     if (!entra.length && !/StartEvent|BoundaryEvent/.test(f.tipo)) defeitos.push({ tipo: 'ponta solta', onde: nome(f.id), porque: 'nada chega nele' });
     if (!sai.length && !/EndEvent/.test(f.tipo)) defeitos.push({ tipo: 'ponta solta', onde: nome(f.id), porque: 'nada sai dele' });
+    // Tarefa com duas saidas e' paralelo no BPMN: as duas acontecem. O chamado 8 de 05/12 ligou
+    // "Rodar pre-validador" a tres passos, ao lado da decisao que ja' escolhia entre eles.
+    if (!/Gateway/.test(f.tipo) && sai.length > 1) defeitos.push({ tipo: 'saida', onde: nome(f.id), porque: `sai para ${sai.map((x) => `"${nome(x.para)}"`).join(' e ')} sem decisao: le como tudo ao mesmo tempo` });
     if (!/Gateway/.test(f.tipo)) continue;
     if (entra.length <= 1 && sai.length <= 1) defeitos.push({ tipo: 'gateway', onde: nome(f.id), porque: `uma entrada e ${sai.length} saida: nao decide nem junta nada` });
     if (sai.length >= 2 && !/Parallel/.test(f.tipo)) {
@@ -544,7 +547,8 @@ function autoteste() {
   ok(tipos(encostado) === '', `rotulo a 10 px do gateway acusou: ${tipos(encostado)}`);
   const dobrada = structuredClone(limpo);
   dobrada.formas.push(f('a2', 'Task', 'conferir', cx(100, 300)));
-  dobrada.setas.push(s('9', 'b', 'a2'), s('10', 'a2', 'e'));
+  // A volta de "Corrigir" vai para a copia: com as duas, "Corrigir" teria duas saidas.
+  dobrada.setas[4] = s('5', 'b', 'a2'); dobrada.setas.push(s('10', 'a2', 'e'));
   ok(tipos(dobrada) === 'repetida', `tarefa repetida acusou: ${tipos(dobrada)}`);
   // 7.2: inicio sem nome, e o passo que o tutor diz e nao desenhou (corrida por voz 3).
   const semNome = structuredClone(limpo); semNome.formas[0].nome = null;
@@ -553,8 +557,10 @@ function autoteste() {
   ok(tipos(falou) === 'dito', `passo dito e nao desenhado acusou: ${tipos(falou)}`);
   // Duas setas sem forma em comum dividindo 10 px leem como juncao (05/12); cruzar nao e' dividir.
   const junta = structuredClone(limpo);
-  junta.formas.push(f('x1', 'Task', 'Avisar', cx(100, 400)), f('x2', 'Task', 'Arquivar', cx(400, 400)), f('y1', 'Task', 'Medir', cx(250, 250)), f('y2', 'Task', 'Pesar', cx(250, 520)));
-  junta.setas.push(s('11', 'x1', 'x2'), s('12', 'x2', 'e'), s('13', 'i', 'x1'), s('14', 'y1', 'y2'), s('15', 'i', 'y1'), s('16', 'y2', 'e'));
+  // Cada caminho com o seu inicio: o mesmo inicio com tres saidas seria paralelo (familia `saida`).
+  junta.formas.push(f('x1', 'Task', 'Avisar', cx(100, 400)), f('x2', 'Task', 'Arquivar', cx(400, 400)), f('y1', 'Task', 'Medir', cx(250, 250)), f('y2', 'Task', 'Pesar', cx(250, 520)),
+    f('i2', 'StartEvent', 'Aviso recebido', cx(0, 420, 36, 36)), f('i3', 'StartEvent', 'Medida pedida', cx(282, 150, 36, 36)));
+  junta.setas.push(s('11', 'x1', 'x2'), s('12', 'x2', 'e'), s('13', 'i2', 'x1'), s('14', 'y1', 'y2'), s('15', 'i3', 'y1'), s('16', 'y2', 'e'));
   const v = (id, vs) => { junta.setas.find((x) => x.id === id).vertices = vs; };
   v('11', [[200, 440], [400, 440]]);
   v('14', [[300, 330], [300, 440], [310, 440], [310, 520]]);
@@ -577,6 +583,9 @@ function autoteste() {
   // Um passo ANTES que tambem casa "Ok" e "Fim" nao vira a pergunta nem o destino (corrida 33).
   const xara = structuredClone(limpo); xara.formas[1].nome = 'Ver se o Fim esta Ok';
   ok(tiposCom(xara, resposta) === '', `xara antes da decisao acusou: ${tiposCom(xara, resposta)}`);
+  // Tarefa com DUAS saidas, sem decisao: paralelo que ninguem disse (chamado 8).
+  const dupla = structuredClone(limpo); dupla.setas.push(s('6', 'a', 'e'));
+  ok(tipos(dupla).split(',').includes('saida'), `tarefa com duas saidas acusou: ${tipos(dupla)}`);
   console.log('autoteste ok: o juiz ve gateway sem resposta, enchimento, ponta solta e seta atravessando.');
 }
 
