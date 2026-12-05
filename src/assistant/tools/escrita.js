@@ -490,19 +490,10 @@ export function criarExecutoresDeEscrita({
       const els = acesso.elementos().filter((e) => e && !e.labelTarget && !e.waypoints);
       const nos = els.filter((e) => /Task|Event|Gateway|SubProcess|CallActivity/.test(String(e.type)));
       const saidas = (e) => acesso.entradasESaidas(e.id).saidas.filter((f) => String(f.type) === 'bpmn:SequenceFlow');
-      const soltos = nos.filter((e) => !/EndEvent/.test(String(e.type)) && !saidas(e).length);
-      /**
-       * O PROCESSO SEM FIM: "por fim, a saída é registrada" e o desenho parava na tarefa, sem o evento
-       * de fim (pobres 6 e 10 de 05/12). O fim é forma, e quem não sabe BPMN não vai pedir. Fora do
-       * limite das sugestões: vem em toda escrita até existir um fim.
-       */
-      if (!nos.some((e) => /EndEvent/.test(String(e.type)))) {
-        const ultimo = soltos.length === 1 ? soltos[0] : null;
-        return ultimo ? { semFim: `o processo não tem evento de fim, e "${nomeDe(ultimo) || ultimo.id}" é o último passo. Quando a fala `
-          + `do aluno já terminou o processo ("por fim…", a última coisa que acontece), o fim vai ali sem perguntar: `
-          + `criar_elemento(tipo: "EndEvent", depoisDe: "${ultimo.id}", nome: o resultado, como "Saída registrada"). Se ainda falta contar, siga.` } : {};
-      }
-      if (Date.now() - ultimaSugestao < 60000 || soltos.length) return {};
+      // ⚠ Um aviso de "processo sem fim" em toda escrita fechou o processo do time no meio da
+      // descrição (corrida 43 de 05/12). O fim dito mora na descrição dos passos (`FIM_DITO`).
+      if (Date.now() - ultimaSugestao < 60000 || !nos.some((e) => /EndEvent/.test(String(e.type)))
+        || nos.some((e) => !/EndEvent/.test(String(e.type)) && !saidas(e).length)) return {};
       for (const [tipo, fazer] of SUGESTOES) {
         if (sugeridas.has(tipo)) continue;
         const texto = fazer(els, nos);
@@ -1563,10 +1554,21 @@ export function criarExecutoresDeEscrita({
        */
       const irmas = String(conexao.type) !== 'bpmn:SequenceFlow' || /Gateway$/.test(String(origem.type)) ? []
         : (origem.outgoing ?? []).filter((c) => c !== conexao && String(c?.type) === 'bpmn:SequenceFlow');
+      /**
+       * O FIM DA FILA que já saía daqui: "Abrir → Acrescentar" e o modelo ligava "Abrir → Implementar",
+       * desfazia e ligava de novo, oito vezes (corrida 43 de 05/12). O aviso agora diz de onde a seta
+       * sai, com o id: o último passo dessa fila, que ainda não leva a lugar nenhum.
+       */
+      const sequencia = (n) => (n?.outgoing ?? []).filter((f) => String(f?.type) === 'bpmn:SequenceFlow');
+      let fimDaFila = irmas[0]?.target;
+      for (const vistos = new Set(); fimDaFila && !vistos.has(fimDaFila.id) && sequencia(fimDaFila).length === 1
+        && !/Gateway$/.test(String(fimDaFila.type));) { vistos.add(fimDaFila.id); fimDaFila = sequencia(fimDaFila)[0].target; }
+      const deOnde = fimDaFila && fimDaFila !== destino && !sequencia(fimDaFila).length && !/EndEvent/.test(String(fimDaFila.type))
+        ? ` e ligar do fim dessa fila: conectar(de: "${fimDaFila.id}", para: "${destino.id}")` : '';
       const paralelo = irmas.length
         ? `"${nomeDe(origem) || origem.id}" já saía para ${irmas.map((c) => `"${nomeDe(c.target) || c.target?.id}"`).join(', ')}: `
           + 'com esta seta, as saídas acontecem TODAS, ao mesmo tempo. Se é uma escolha, a seta sai da decisão; '
-          + 'se foi engano, desfazer'
+          + `se foi engano, desfazer${deOnde}`
         : null;
       return {
         ligou: { de: resumir(origem), para: resumir(destino) },

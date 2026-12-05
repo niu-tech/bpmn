@@ -702,6 +702,8 @@ testAsync('conectar uma SEGUNDA saída de tarefa avisa que vira paralelo (chamad
 
   assert.match(r.paralelo ?? '', /"Registrar pedido" já saía para "Despachar"/);
   assert.match(r.paralelo, /decisão/);
+  // E de onde a seta sai, com o id: o fim da fila que já saía (corrida 43 de 05/12).
+  assert.match(r.paralelo, /conectar\(de: "Task_2", para: "Task_3"\)/);
   // A primeira saída não é paralelo de nada.
   const primeira = await g.exec.conectar({ de: 'Task_3', para: 'Task_2' });
   assert.equal(primeira.paralelo, undefined);
@@ -1806,14 +1808,6 @@ testAsync('ramificar com nome E para cria o passo e o liga ao destino (chamado 1
   const s = await exec.ramificar({ decisao: gw, rotulo: 'Nao', tipo: 'Task', nome: 'Revisar resultado', para: 'Revisar resultado' });
   assert.equal(s.criado?.nome, 'Revisar resultado');
   assert.equal(tarefas(acesso).filter((x) => x === 'Revisar resultado').length, 1);
-});
-
-testAsync('o processo sem fim avisa onde o fim vai, ate existir um (pobres 6 e 10 de 05/12)', async () => {
-  const { exec } = comInicio();
-  const r = await exec.criar_elemento({ tipo: 'Task', nome: 'Registrar saida', depoisDe: 'StartEvent_1' });
-  assert.match(r.semFim ?? '', new RegExp(`EndEvent.*depoisDe: "${r.criado.id}"`));
-  const fim = await exec.criar_elemento({ tipo: 'EndEvent', nome: 'Saida registrada', depoisDe: r.criado.id });
-  assert.equal(fim.semFim, undefined);
 });
 
 testAsync('criar_decisao sem a pergunta e recusa nomeada, sem desenhar nada (corrida 38 de 05/12)', async () => {

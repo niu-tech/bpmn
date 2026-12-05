@@ -164,9 +164,11 @@ const COLHER = `
   })).filter((r) => r.texto && r.caixa && r.caixa.w && r.caixa.h);
   // Pontos de cada seta, em coordenada de tela, de 6 em 6 px.
   const setas = d.ligacoes.map((l) => {
-    // A LINHA e' o caminho mais comprido do grupo: o primeiro path e' a ponta da seta (o marcador
-    // mora dentro do grupo), e medir a ponta fez todas as setas terem os mesmos 6 pontos.
+    // A LINHA e' o caminho mais comprido do grupo FORA do marcador: o primeiro path e' a ponta da
+    // seta (o marcador mora dentro do grupo). Numa seta de 30 px a ponta e' mais comprida que a
+    // linha, e a seta de pe' entre duas linhas de tarefas saia "solta" (pobre 12 de 05/12).
     const p = [...document.querySelectorAll('g.djs-connection[data-element-id="' + l.id + '"] path')]
+      .filter((x) => !x.closest('marker'))
       .sort((x, y) => y.getTotalLength() - x.getTotalLength())[0];
     if (!p) return { ...l, pontos: [] };
     const m = p.getScreenCTM(); const total = p.getTotalLength(); const pontos = [];
@@ -247,6 +249,11 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
     if (s.pontos?.length > 1 && (!encosta(s.pontos[0], porId[s.de]) || !encosta(s.pontos.at(-1), porId[s.para]))) {
       defeitos.push({ tipo: 'seta', onde: `${nome(s.de)} -> ${nome(s.para)}`, porque: 'solta: a ponta não encosta na forma' });
     }
+    // CURTA: 15 px entre duas formas e' so' a ponta da seta, sem linha (corrida 43 de 05/12). Contra o
+    // tamanho das pontas, porque a tela muda de zoom: 30% do lado menor da maior delas.
+    const tam = (s.vertices ?? []).slice(1).reduce((t, q, i) => t + Math.abs(q[0] - s.vertices[i][0]) + Math.abs(q[1] - s.vertices[i][1]), 0);
+    const lado = Math.max(...[porId[s.de], porId[s.para]].map((f) => (f?.contorno ? Math.min(f.contorno.w, f.contorno.h) : 0)));
+    if (s.vertices?.length > 1 && lado && tam < 0.3 * lado) defeitos.push({ tipo: 'seta', onde: `${nome(s.de)} -> ${nome(s.para)}`, porque: 'curta: as formas quase se encostam' });
     // A ponta lá DENTRO da tarefa: a seta passava por cima do texto de "Conferir estado" (corrida 25 de 05/12).
     // Contra o CONTORNO visivel e pelos vertices exatos: a caixa colhida leva os 5 px da selecao.
     const fundo = (p, f) => {

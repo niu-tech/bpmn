@@ -44,6 +44,11 @@ const TIPO_DO_PASSO = 'Tipo BPMN, sem o prefixo bpmn:. Tarefa pela frase: Servic
 // A resposta escrita na seta, CURTA: "Tem no estoque" cobriu a tarefa ao lado (descrição pobre, 05/12).
 const RESPOSTA_NA_SETA = 'A resposta que leva por este caminho, escrita na seta e CURTA: "Sim" e "Não" quando a '
   + 'pergunta é de sim ou não; senão, até duas palavras ("Aprovado", "Acima de mil"). Frase longa cobre a tarefa ao lado.';
+// O FIM DITO: "por fim, a saída é registrada" e o desenho parava na tarefa, sem o evento de fim (pobres
+// 6 e 10 de 05/12). Só com as palavras do aluno: o aviso que vinha em toda escrita fechou o processo do
+// time no meio da descrição (corrida 43).
+const FIM_DITO = 'Quando o aluno diz que o processo acaba ("por fim…", "termina com…", "e pronto"), o último '
+  + 'passo dito é seguido do EndEvent, com o resultado no nome ("Saída registrada"); sem essas palavras, não feche.';
 
 const RAIA_DO_PASSO = Object.freeze({
   type: 'string',
@@ -321,7 +326,7 @@ export const FERRAMENTAS = Object.freeze([
             type: 'array',
             description:
               'Os passos na ORDEM do fluxo. No máximo 12 por chamada; se o processo for maior, '
-              + 'faça outra chamada começando no último elemento criado.',
+              + 'faça outra chamada começando no último elemento criado. ' + FIM_DITO,
             items: {
               type: 'object',
               properties: {
@@ -491,7 +496,7 @@ export const FERRAMENTAS = Object.freeze([
             type: 'array',
             description:
               'Os passos de quando os caminhos se JUNTAM, na ordem. Cada caminho sem para termina '
-              + 'ligado ao primeiro deles; não repita estes passos dentro dos caminhos.',
+              + 'ligado ao primeiro deles; não repita estes passos dentro dos caminhos. ' + FIM_DITO,
             items: PASSO_DA_DECISAO,
           },
         },
