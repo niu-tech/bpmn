@@ -504,7 +504,11 @@ export function criarExecutoresDeEscrita({
   };
   const SUGESTOES = [
     ['prazo', (els, nos) => {
-      const espera = nos.find((e) => String(e.type) === 'bpmn:ReceiveTask'
+      // A espera pelo NOME também: no pobre 7 de 05/12 "Esperar material chegar" nasceu tarefa comum, e
+      // a sugestão do prazo, que só olhava a tarefa de recebimento, não veio.
+      const esperando = (e) => String(e.type) === 'bpmn:ReceiveTask'
+        || (/^bpmn:(Task|UserTask|ManualTask)$/.test(String(e.type)) && /^(esperar|aguardar)\b/i.test(nomeDe(e) ?? ''));
+      const espera = nos.find((e) => esperando(e)
         && !els.some((b) => String(b.type) === 'bpmn:BoundaryEvent' && b.host === e));
       return espera && `"${nomeDe(espera) || espera.id}" espera algo chegar e não tem prazo. Pergunte se tem ("E se não chegar em alguns dias?"); `
         + `se tiver, criar_elemento(tipo: "BoundaryEvent", naBordaDe: "${espera.id}", gatilho: "tempo", nome: o prazo) e o caminho dele com depoisDe.`;

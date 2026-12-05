@@ -1953,6 +1953,13 @@ testAsync('7.4: a espera sem prazo vira UMA sugestao, so com o processo fechado'
   assert.equal(de.sugestao, undefined, 'a mesma sugestao nao volta');
 });
 
+testAsync('7.4: a espera que nasceu tarefa COMUM tambem traz a sugestao do prazo (pobre 7 de 05/12)', async () => {
+  const { exec } = comInicio();
+  const r = await exec.criar_sequencia({ depoisDe: 'StartEvent_1', passos: [
+    { tipo: 'Task', nome: 'Esperar material chegar' }, { tipo: 'EndEvent', nome: 'Material entregue' }] });
+  assert.match(r.sugestao ?? '', /"Esperar material chegar" espera algo chegar/);
+});
+
 testAsync('7.4: a FILA que fecha o processo traz a sugestao (a chamada interna nao a gasta)', async () => {
   // Prova ao vivo de 05/12: criar_sequencia ate o fim, com uma espera no meio, e nenhuma sugestao:
   // a fila chama criar_elemento por dentro, e o ultimo passo gastava a sugestao num resultado que ninguem le.
