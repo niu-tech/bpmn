@@ -2027,7 +2027,7 @@ const XML_CHEGADA_NA_DECISAO = [
 ].join('\n');
 
 CENARIOS.push({
-  nome: 'a chegada numa decisao escolhe a ponta junto com as saidas dela (corrida 41)',
+  nome: 'a 2a chegada numa decisao passa por uma juncao antes dela, sem cortar o Nao (corridas 41, 45 e 46)',
   url: ALVO,
   passos: [
     PREPARAR,
@@ -2043,12 +2043,22 @@ CENARIOS.push({
      // menos de 1,5 px de um ponto da outra, longe das pontas.
      const amostra = (id) => { const p = document.querySelector('g.djs-connection[data-element-id="' + id + '"] .djs-visual > path'); if (!p) return []; const n = p.getTotalLength(); const m = p.getScreenCTM(); const out = []; for (let s = 6; s < n - 6; s += 2) { const q = p.getPointAtLength(s); out.push({ x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f }); } return out; };
      const cortam = (a, b) => { const A = amostra(a); const B = amostra(b); return A.some((p) => B.some((q) => Math.abs(p.x - q.x) < 1.5 && Math.abs(p.y - q.y) < 1.5)); };
-     const antes = cortam('F5', 'F3');
+     // A DECISAO SO PERGUNTA (corridas 45 e 46 de 05/12): a 2a chegada passa por uma juncao sem
+     // nome logo antes dela, com o "Sim" da 1a; nenhuma seta corta o "Nao", e ligar de novo nao duplica.
      const r = await F('conectar', { de: 'Cadastrar', para: 'Gw2' });
      await new Promise((res) => setTimeout(res, 300));
-     const nova = window.__bpmnAssist.desenho.ligacoes.find((l) => l.de === 'Cadastrar' && l.para === 'Gw2')?.id;
-     const depois = ['F3', 'F4', nova].filter((id) => id && cortam('F5', id));
-     return { ok: r && r.ok === true && antes && !!nova && depois.length === 0, antes, depois, nova };`,
+     const D = window.__bpmnAssist.desenho;
+     const chegam = D.ligacoes.filter((l) => l.para === 'Gw2');
+     const j = chegam.length === 1 ? D.nos.find((n) => n.id === chegam[0].de) : null;
+     const naJuncao = j ? D.ligacoes.filter((l) => l.para === j.id) : [];
+     const sim = naJuncao.find((l) => l.de === 'Gw1');
+     const cortaNao = D.ligacoes.filter((l) => l.id !== 'F5' && /Sequence/.test(l.tipo || 'Sequence') && cortam('F5', l.id)).map((l) => l.id);
+     const de2 = await F('conectar', { de: 'Cadastrar', para: 'Gw2' });
+     const juncao = r && r.resultado && r.resultado.juncaoAntes;
+     return { ok: r && r.ok === true && !!j && j.tipo === 'ExclusiveGateway' && !j.nome && juncao && juncao.id === j.id
+       && naJuncao.map((l) => l.de).sort().join() === 'Cadastrar,Gw1' && !!sim && sim.nome === 'Sim'
+       && cortaNao.length === 0 && de2 && de2.ok === true && de2.resultado && de2.resultado.jaExistia === true,
+       juncao: j, naJuncao: naJuncao.map((l) => l.de + ':' + (l.nome || '')), cortaNao, de2: de2 && de2.resultado && de2.resultado.jaExistia };`,
   ],
 });
 

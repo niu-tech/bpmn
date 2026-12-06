@@ -443,7 +443,9 @@ export function julgar({ formas, rotulos, setas, mensagens = [] }, esperado = {}
   for (const r of rotulos) {
     if (so.length && !so.some((l) => contem(l.contorno ?? l.caixa, r.caixa))) defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: 'cortado pela borda de uma raia' });
     for (const s of seq) {
-      if (s.id === r.dono || s.de === r.dono || s.para === r.dono) continue;
+      // A seta da PROPRIA decisao conta: a chegada de "Cadastrar" descia no topo do losango cortando
+      // o "nova?" do nome dele, e o juiz dizia zero (corrida 45 de 05/12). So' a resposta e' dona.
+      if (s.id === r.dono) continue;
       if (s.pontos.some(([x, y]) => x > r.caixa.x + 2 && x < r.caixa.x + r.caixa.w - 2 && y > r.caixa.y + 2 && y < r.caixa.y + r.caixa.h - 2)) {
         defeitos.push({ tipo: 'rotulo', onde: `"${r.texto}"`, porque: `a seta "${nome(s.de)} -> ${nome(s.para)}" passa por cima` });
       }

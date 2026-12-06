@@ -187,6 +187,14 @@ function resolverTipo(tipo) {
 }
 
 function resolverGatilho(gatilho, tipoBpmn) {
+  /**
+   * EVENTO QUE ESPERA SEM DIZER O QUÊ não existe no BPMN: o pobre 14 de 05/12 saiu com "Esperar
+   * chegada" assim, e sem a tarefa de receber o prazo da espera nunca foi sugerido.
+   */
+  if ((gatilho == null || gatilho === '') && tipoBpmn === 'bpmn:IntermediateCatchEvent') {
+    throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, 'evento que espera precisa do gatilho: mensagem (algo chega), tempo (uma data, um '
+      + 'intervalo) ou sinal. Esperar o que alguém manda, e que pode atrasar, é tarefa de receber (ReceiveTask)');
+  }
   if (gatilho == null || gatilho === '') return null;
   const def = GATILHOS[String(gatilho).trim().toLowerCase()];
   if (!def) throw nomeado(ERROS_ESCRITA.TIPO_INVALIDO, `gatilho ${gatilho} (use um de: ${Object.keys(GATILHOS).join(', ')})`);
@@ -268,8 +276,48 @@ export function criarExecutoresDeEscrita({
    * que o aluno quis: nas corridas de 04/12 o modelo ligava à mão o que o caminho aberto já tinha
    * ligado, e ficavam duas linhas uma por cima da outra.
    */
-  const setaEntre = (origem, destino) => acesso.entradasESaidas(origem.id).saidas
-    .find((f) => String(f.type) === 'bpmn:SequenceFlow' && f.target?.id === destino.id) ?? null;
+  const deSequencia = (l) => (l ?? []).filter((c) => String(c?.type) === 'bpmn:SequenceFlow');
+  const ehDecisao = (g) => String(g?.type) === 'bpmn:ExclusiveGateway' && !!nomeDe(g);
+  /** A junção sem nome que `juntarAntes` pôs na frente de uma decisão: chegar nela é chegar na decisão. */
+  const juncaoDe = (d) => {
+    const e = d ? deSequencia(acesso.entradasESaidas(d.id).entradas) : [];
+    const j = e.length === 1 ? e[0].source : null;
+    return j && String(j.type) === 'bpmn:ExclusiveGateway' && !nomeDe(j) && deSequencia(acesso.entradasESaidas(j.id).entradas).length > 1 ? j : null;
+  };
+  const setaEntre = (origem, destino) => {
+    const s = deSequencia(acesso.entradasESaidas(origem.id).saidas);
+    const j = juncaoDe(destino);
+    return s.find((f) => f.target?.id === destino.id) ?? (j && s.find((f) => f.target?.id === j.id)) ?? null;
+  };
+  /**
+   * A DECISÃO SÓ PERGUNTA. Os caminhos abertos que chegavam direto no losango faziam dele junção e
+   * pergunta: com as quatro pontas tomadas, a chegada de "Cadastrar" desceu por cima do nome e o
+   * "Não" contornou a tarefa seguinte para entrar por trás (corridas 45 e 46 de 05/12). Com duas
+   * chegadas, uma junção sem nome nasce na seta da chegada mais perto, e as outras passam para ela.
+   * Chamar só DEPOIS de ler as setas do comando: as chegadas viram setas novas.
+   */
+  const juntarAntes = (d) => {
+    if (!ehDecisao(d)) return null;
+    // A junção entra no vão da chegada mais PERTO pela esquerda: o meio da seta Gw1→Gw2 ficava em
+    // cima de "Cadastrar", que estava entre as duas (portão da bateria, 05/12). A volta vem por último.
+    const centro = (e) => ({ x: (e?.x ?? 0) + (e?.width ?? 0) / 2, y: (e?.y ?? 0) + (e?.height ?? 0) / 2 });
+    const perto = (c) => { const s = centro(c.source); const o = centro(d); return (s.x > o.x ? 1e6 : 0) + Math.hypot(o.x - s.x, o.y - s.y); };
+    const chegadas = deSequencia(acesso.entradasESaidas(d.id).entradas).sort((a, b) => perto(a) - perto(b));
+    if (chegadas.length < 2) return null;
+    const vem = chegadas.map((c) => ({ de: c.source, rotulo: nomeDe(c) }));
+    const juncao = acesso.inserirEntre({ fluxo: chegadas[0], tipo: 'bpmn:ExclusiveGateway' });
+    /**
+     * TODAS as setas da junção refeitas do zero, na ordem que dá as pontas: a seta partida herda a
+     * rota velha, e o "Sim" tomava a ponta da esquerda enquanto "Cadastrar", logo ao lado, entrava
+     * pela direita (portão da bateria, 05/12). A mais perto primeiro, depois a junção até a decisão.
+     */
+    const velhas = [...chegadas, ...deSequencia(acesso.entradasESaidas(juncao.id).entradas), ...deSequencia(acesso.entradasESaidas(juncao.id).saidas)];
+    for (const c of velhas) if (acesso.porId(c.id)) acesso.remover({ el: c });
+    acesso.ligar({ de: vem[0].de, para: juncao, rotulo: vem[0].rotulo });
+    acesso.ligar({ de: juncao, para: d });
+    for (const v of vem.slice(1)) acesso.ligar({ de: v.de, para: juncao, rotulo: v.rotulo });
+    return { ...resumir(juncao), porque: `as chegadas de "${nomeDe(d)}" entram nesta junção, logo antes dela: a decisão só pergunta` };
+  };
 
   /**
    * ONDE O PROCESSO PAROU: passo sem saída de sequência (o fim e a decisão com caminho aberto
@@ -866,6 +914,8 @@ export function criarExecutoresDeEscrita({
           if (setaEntre(s, confirmado) ?? acesso.ligar({ de: s, para: confirmado })) juntou.push(resumir(s));
         } catch { /* a regra do BPMN recusou (outro pool): a ponta segue solta, e a leitura mostra */ }
       }
+      let juncaoAntes = null;
+      try { juncaoAntes = juntarAntes(acesso.porId(confirmado.id)); } catch { /* sem lugar: a decisão junta, e o desenho ainda diz o processo */ }
       const { entradas, saidas } = acesso.entradasESaidas(confirmado.id);
       const semResposta = semRespostaDe(ancora, confirmado);
       return {
@@ -876,6 +926,7 @@ export function criarExecutoresDeEscrita({
         ...(ancoraPedida ? { ancoraPedida: resumir(ancoraPedida) } : {}),
         ...(depoisDaDecisao ? { juncaoDe: `entrou onde os caminhos de "${nomeDe(depoisDaDecisao) || depoisDaDecisao.id}" se juntam, não como caminho novo dela` } : {}),
         ...(juntou.length ? { juntou } : {}),
+        ...(juncaoAntes ? { juncaoAntes } : {}),
         // Quando há âncora o bpmn-js cria a ligação junto. Dizer isso evita o agente ligar de novo.
         ligadoA: ancora ? resumir(ancora) : null,
         ...(caminhoAbertoLigado.length ? { caminhoAbertoLigado } : {}),
@@ -963,6 +1014,7 @@ export function criarExecutoresDeEscrita({
             tipo: passo.tipo,
             nome: passo.nome,
             raia: passo.raia ?? raiaDoDentro ?? undefined,
+            ...(passo.gatilho ? { gatilho: passo.gatilho } : {}),
             // Só UM dos dois: `dentroDe` vale enquanto não há âncora (o primeiro passo solto).
             ...(ancora ? { depoisDe: ancora } : (dentroDe ? { dentroDe } : {})),
           });
@@ -1316,6 +1368,7 @@ export function criarExecutoresDeEscrita({
         decisao: gw.criado,
         // O caminho aberto de uma decisão anterior que ESTA decisão recebeu: já está ligado.
         ...(gw.caminhoAbertoLigado ? { caminhoAbertoLigado: gw.caminhoAbertoLigado } : {}),
+        ...(gw.juncaoAntes ? { juncaoAntes: gw.juncaoAntes } : {}),
         ...(gw.aindaSoltos ? { aindaSoltos: gw.aindaSoltos, avisoSoltos: gw.avisoSoltos } : {}),
         ...(raiaNaPergunta ? { raiaNaPergunta } : {}),
         caminhos: feitos,
@@ -1429,12 +1482,15 @@ export function criarExecutoresDeEscrita({
         const ligada = seta ? acesso.porId(seta.id) : null;
         if (!ligada) throw nomeado(ERROS_ESCRITA.CONEXAO_INVALIDA, `${alvo.id} -> ${destino.id}`);
         if (nomeDe(ligada) !== marca) acesso.renomear({ el: ligada, nome: marca });
+        let juncaoAntes = null;
+        try { juncaoAntes = juntarAntes(destino); } catch { /* sem lugar: a decisão junta */ }
         const quantos = acesso.caminhosDe?.(alvo.id) ?? null;
         return {
           criado: null,
           ligou: resumir(destino),
           decisao: resumir(alvo),
-          caminho: { id: ligada.id, rotulo: marca },
+          caminho: { id: (setaEntre(alvo, destino) ?? ligada).id, rotulo: marca },
+          ...(juncaoAntes ? { juncaoAntes } : {}),
           ...(quantos ? { caminhosDaDecisao: quantos.caminhos, rotulados: quantos.rotulados } : {}),
           ...(eventoSemNome() ? { eventoSemNome: eventoSemNome() } : {}),
           ...comSugestao(),
@@ -1480,11 +1536,14 @@ export function criarExecutoresDeEscrita({
           throw nomeado(ERROS_ESCRITA.CONEXAO_INVALIDA, err?.message ?? `${confirmado.id} -> ${volta.id}`);
         }
       }
+      let juncaoAntes = null;
+      try { juncaoAntes = volta ? juntarAntes(volta) : null; } catch { /* sem lugar: a decisão junta */ }
 
       const quantos = acesso.caminhosDe?.(alvo.id) ?? null;
       return {
         criado: resumir(confirmado),
         ...(volta ? { depoisVaiPara: resumir(volta) } : {}),
+        ...(juncaoAntes ? { juncaoAntes } : {}),
         decisao: resumir(alvo),
         caminho: { id: noDesenho.id, rotulo: marca },
         // Quantos caminhos a decisão tem AGORA, e quantos têm rótulo: é por aqui que o modelo
@@ -1570,15 +1629,18 @@ export function criarExecutoresDeEscrita({
           + 'com esta seta, as saídas acontecem TODAS, ao mesmo tempo. Se é uma escolha, a seta sai da decisão; '
           + `se foi engano, desfazer${deOnde}`
         : null;
+      let juncaoAntes = null;
+      try { juncaoAntes = juntarAntes(destino); } catch { /* sem lugar: a decisão junta */ }
       return {
         ligou: { de: resumir(origem), para: resumir(destino) },
         ...(resposta ? { resposta } : {}),
         ...(paralelo ? { paralelo } : {}),
+        ...(juncaoAntes ? { juncaoAntes } : {}),
         ...(volta ? { voltaLonga: volta } : {}),
         ...(semResposta ? { semResposta } : {}),
         // `SequenceFlow` ou `MessageFlow`: quem decidiu foi a regra do BPMN dentro do bpmn-js.
         tipoDaLigacao: tipoCurto(conexao.type),
-        id: conexao.id,
+        id: (juncaoAntes && setaEntre(origem, destino) || conexao).id,
         tela: tela(destino.id, retratoAntes),
       };
     },

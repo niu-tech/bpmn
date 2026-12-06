@@ -2359,3 +2359,14 @@ test('toda ferramenta que ESCREVE tem executor, nome coerente e portão no viewe
 });
 
 report('escrita');
+
+// A juncao antes da decisao com duas chegadas: o falso nao remove setas, a prova e' o portao
+// "a 2a chegada numa decisao passa por uma juncao" em `tools/battery.mjs`.
+
+testAsync('evento que espera sem gatilho e recusado, e o passo da fila leva o gatilho (pobre 14)', async () => {
+  const { exec, chamadas } = comInicio();
+  await assert.rejects(exec.criar_elemento({ tipo: 'IntermediateCatchEvent', nome: 'Esperar chegada', depoisDe: 'StartEvent_1' }),
+    (e) => e.nome === ERROS_ESCRITA.TIPO_INVALIDO && /ReceiveTask/.test(e.message));
+  await exec.criar_sequencia({ depoisDe: 'StartEvent_1', passos: [{ tipo: 'Task', nome: 'Pedir' }, { tipo: 'IntermediateCatchEvent', gatilho: 'mensagem', nome: 'Material chegou' }] });
+  assert.equal(chamadas.filter((x) => x.fn === 'elementFactory.createShape').at(-1).gatilho, 'bpmn:MessageEventDefinition');
+});

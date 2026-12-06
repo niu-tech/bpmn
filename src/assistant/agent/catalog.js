@@ -58,12 +58,19 @@ const RAIA_DO_PASSO = Object.freeze({
 });
 
 /** Um passo de caminho ou da junção de `criar_decisao` (D3). */
+// O evento que espera, no meio de uma fila, diz o que espera: sem isto o passo não tinha como levar.
+const GATILHO_DO_PASSO = Object.freeze({
+  type: 'string', enum: Object.keys(GATILHOS),
+  description: 'Só para evento: o que o dispara (tempo, mensagem, sinal, erro). Evento que espera (IntermediateCatchEvent) precisa dele.',
+});
+
 const PASSO_DA_DECISAO = Object.freeze({
   type: 'object',
   properties: {
     tipo: { type: 'string', enum: [...TIPOS_CRIAVEIS], description: TIPO_DO_PASSO },
     nome: { type: 'string', description: NOME_DO_PASSO },
     raia: RAIA_DO_PASSO,
+    gatilho: GATILHO_DO_PASSO,
   },
   required: ['tipo'],
 });
@@ -337,6 +344,7 @@ export const FERRAMENTAS = Object.freeze([
                 },
                 nome: { type: 'string', description: NOME_DO_PASSO },
                 raia: RAIA_DO_PASSO,
+                gatilho: GATILHO_DO_PASSO,
               },
               required: ['tipo'],
             },
