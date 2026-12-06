@@ -133,7 +133,13 @@
       TCC), com teste e portão, como nestes blocos: a skill evolui o projeto ao usá-lo
       Feito (05/12): a regra está no passo a passo da skill, e o primeiro uso (6.3) já a seguiu: as
       saídas irmãs que se cruzavam viraram regra do roteador e família do juiz, com teste
-- [ ] 6.3 Primeiro uso: o fluxo da skill de chamadas que o dono construiu
+- [x] 6.3 Primeiro uso: o fluxo da skill de chamadas que o dono construiu
+      Feito (06/12): o roteiro fica no kit, que é privado, com a resposta de cada decisão. As três
+      últimas corridas (rodada 9, 05/12) saíram completas e sem defeito, pelo juiz e pela imagem
+      com zoom; o desenho aprovado está no kit ao lado do roteiro (v0.24.1). O que o fluxo achou na
+      ferramenta virou conserto aqui, com teste e portão (6.2): saídas irmãs que se cruzavam, a
+      chegada que escolhe a ponta junto com as saídas, o nome cortado pela divisa da raia e o passo
+      que só estava na ordem. Limite conhecido: num laço de volta, a seta ainda pode cruzar outra
 
 ## 7. Legibilidade e escolha dos elementos: o tutor completa quem não conhece BPMN (pedido do dono, 04/12)
 
@@ -259,5 +265,23 @@
       para o elemento, nomes de evento, junção e paralelo, depósito de dados, ordem das raias
       Fechado em 05/12: o trecho `ordem` em `knowledge/pools-e-raias.md`; os outros já estavam em
       `da-fala-ao-elemento.md`
-- [ ] 7.7 Prova: as corridas do roteiro continuam sem defeito com as famílias novas, e uma descrição
+- [x] 7.7 Prova: as corridas do roteiro continuam sem defeito com as famílias novas, e uma descrição
       mais pobre (sem decisões nomeadas, sem papéis) sai legível e com as sugestões certas
+      Fechada (06/12), com o critério de parada combinado com o dono: uma rodada curta para provar
+      o último conserto, os limites conhecidos escritos aqui e polimento novo só a pedido.
+      Rodada 9 (05/12), 7 corridas: 6 sem defeito pelo juiz e pela imagem (3 do fluxo de chamados,
+      2 do processo do time, 1 da descrição pobre). A outra pobre não sugeriu o prazo porque a
+      espera saiu sem gatilho; o zoom achou ainda a chegada que cortava o nome da decisão. Os dois
+      viraram conserto com teste e portão (`f99c783`: junção antes da decisão, espera com gatilho,
+      o juiz mede a seta da própria decisão).
+      Rodada 10 (06/12), 3 corridas do processo do time: 1 sem defeito, com a junção no lugar. Na
+      47, o modelo fechou o processo antes da revisão do tech lead e pediu licença para apagar o
+      fim. A 49 desandou num vai e vem de 8 desfazeres: o `conectar` com junção custa 9 comandos e
+      não dizia; agora diz, e o portão prova que desfazer esse número volta o desenho inteiro.
+      Do começo do bloco ao fim: corridas sem defeito de 36% (04/12) a 46% (05/12) e 7 de 10 nas
+      duas últimas rodadas, com um juiz mais exigente a cada dia.
+      Limites conhecidos (sem nova rodada):
+      (1) num laço de volta, a seta ainda pode cruzar outra;
+      (2) o nome de uma resposta pode ficar logo do outro lado da divisa da raia;
+      (3) o modelo às vezes fecha o processo antes do que foi dito ou religa um passo no lugar
+      errado (perto de 1 em 4 corridas): o desenho mostra, e o aluno corrige conversando.
