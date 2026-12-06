@@ -28,7 +28,7 @@ const TEXTOS = [
   [/recebida/i, 'A task chega pelo board, como hoje. É daqui que o caminho parte.'],
   [/^receber task/i, 'O trabalho começa como hoje, pelo item no board. Nada muda para quem pega a task.'],
   [/^conferir estado/i, 'Ao começar, o Claude mostra o que está aberto no projeto, os últimos registros e o que ficou pendente. Ninguém pede: acontece.'],
-  [/^projeto j[aá] est[aá]/i, 'A base precisa conhecer o projeto antes da primeira spec.'],
+  [/^(o )?projeto j[aá] est[aá]/i, 'A base precisa conhecer o projeto antes da primeira spec.'],
   [/^cadastrar projeto/i, 'Cria a página do projeto. Se ele é anterior às specs, registra o que se sabe dele hoje: é o marco zero, sem documentar o projeto inteiro.'],
   [/mudan[cç]a nova/i, 'Mudança nova começa uma spec; se não é nova, a spec já existe e é só retomar.'],
   [/^abrir (a )?open ?spec/i, 'A pessoa abre a OpenSpec no repositório do projeto, como já se faz. A norma continua morando no repositório.'],
