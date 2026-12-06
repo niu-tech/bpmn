@@ -1568,6 +1568,7 @@ export function criarExecutoresDeEscrita({
     async conectar({ de, para } = {}) {
       exigirEdicao();
       const retratoAntes = retrato();
+      const comandosAntes = contarComandos();
       const origem = exigirElemento(de, 'de');
       const destino = exigirElemento(para, 'para');
 
@@ -1641,6 +1642,9 @@ export function criarExecutoresDeEscrita({
         // `SequenceFlow` ou `MessageFlow`: quem decidiu foi a regra do BPMN dentro do bpmn-js.
         tipoDaLigacao: tipoCurto(conexao.type),
         id: (juncaoAntes && setaEntre(origem, destino) || conexao).id,
+        // Com a junção, ligar deixa de ser UM comando: desfazer um so' deixava o desenho pela
+        // metade, e o modelo desfez oito vezes atrás do estado de antes (corrida 49 de 06/12).
+        comandos: Math.max(1, contarComandos() - comandosAntes),
         tela: tela(destino.id, retratoAntes),
       };
     },

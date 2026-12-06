@@ -2045,6 +2045,8 @@ CENARIOS.push({
      const cortam = (a, b) => { const A = amostra(a); const B = amostra(b); return A.some((p) => B.some((q) => Math.abs(p.x - q.x) < 1.5 && Math.abs(p.y - q.y) < 1.5)); };
      // A DECISAO SO PERGUNTA (corridas 45 e 46 de 05/12): a 2a chegada passa por uma juncao sem
      // nome logo antes dela, com o "Sim" da 1a; nenhuma seta corta o "Nao", e ligar de novo nao duplica.
+     const setas = () => window.__bpmnAssist.desenho.ligacoes.map((l) => l.de + '>' + l.para + ':' + (l.nome || '')).sort().join();
+     const antes = setas();
      const r = await F('conectar', { de: 'Cadastrar', para: 'Gw2' });
      await new Promise((res) => setTimeout(res, 300));
      const D = window.__bpmnAssist.desenho;
@@ -2055,10 +2057,16 @@ CENARIOS.push({
      const cortaNao = D.ligacoes.filter((l) => l.id !== 'F5' && /Sequence/.test(l.tipo || 'Sequence') && cortam('F5', l.id)).map((l) => l.id);
      const de2 = await F('conectar', { de: 'Cadastrar', para: 'Gw2' });
      const juncao = r && r.resultado && r.resultado.juncaoAntes;
-     return { ok: r && r.ok === true && !!j && j.tipo === 'ExclusiveGateway' && !j.nome && juncao && juncao.id === j.id
+     // O "comandos" do conectar e' o "quantos" do desfazer: volta TUDO, junção inclusa. Sem ele o
+     // modelo desfez um, achou o desenho pela metade e desfez mais sete (corrida 49 de 06/12).
+     const quantos = r && r.resultado && r.resultado.comandos;
+     const volta = await F('desfazer', { quantos });
+     await new Promise((res) => setTimeout(res, 300));
+     const voltou = setas() === antes && !window.__bpmnAssist.desenho.nos.some((n) => n.tipo === 'ExclusiveGateway' && !n.nome);
+     return { ok: r && r.ok === true && quantos > 1 && volta && volta.ok === true && voltou && !!j && j.tipo === 'ExclusiveGateway' && !j.nome && juncao && juncao.id === j.id
        && naJuncao.map((l) => l.de).sort().join() === 'Cadastrar,Gw1' && !!sim && sim.nome === 'Sim'
        && cortaNao.length === 0 && de2 && de2.ok === true && de2.resultado && de2.resultado.jaExistia === true,
-       juncao: j, naJuncao: naJuncao.map((l) => l.de + ':' + (l.nome || '')), cortaNao, de2: de2 && de2.resultado && de2.resultado.jaExistia };`,
+       juncao: j, naJuncao: naJuncao.map((l) => l.de + ':' + (l.nome || '')), cortaNao, de2: de2 && de2.resultado && de2.resultado.jaExistia, quantos, voltou };`,
   ],
 });
 
