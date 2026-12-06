@@ -440,6 +440,10 @@ export async function dirigir({ url, passos = [], shot = null, espera = 2500, po
     await c.envia('Runtime.enable');
     await c.envia('Page.enable');
     await c.envia('Log.enable');
+    // O que a pagina BAIXA fica no perfil da corrida, que e' apagado no fim. O perfil novo baixava
+    // na pasta Downloads do dono: o "Salvar", o SVG e o "comecar do zero" das corridas deixaram
+    // ~420 arquivos la' (06/12). Sem o comando (navegador antigo), so' volta o comportamento velho.
+    await c.envia('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: resolve(perfil, 'baixados') }).catch(() => {});
     // Viewport por EMULACAO, nao por --window-size: a flag inclui a moldura do navegador, entao
     // pedir 375 dava ~466 de viewport e o teste de celular media a tela errada.
     await c.envia('Emulation.setDeviceMetricsOverride', {
