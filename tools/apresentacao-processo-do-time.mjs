@@ -8,8 +8,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const dir = process.argv[2];
 if (!dir) { console.error('uso: node tools/apresentacao-processo-do-time.mjs <pasta da corrida>'); process.exit(2); }
-const svg = readFileSync(`${dir}/diagrama.svg`, 'utf8').replace(/^[\s\S]*?(<svg)/, '$1');
-const xml = readFileSync(`${dir}/diagrama.bpmn`, 'utf8');
+// O time usa OpenSpec, Spec Kit ou outra estrutura (dono, 07/12): na página, "spec". O x da linha vem do
+// desenho, centrado para o texto antigo; o novo, mais curto, desloca meia diferença (~5,7 px por letra).
+const RENOMEAR = [['Abrir OpenSpec ', 'Abrir a spec '], ['Abrir OpenSpec no', 'Abrir a spec no']];
+let svg = readFileSync(`${dir}/diagrama.svg`, 'utf8').replace(/^[\s\S]*?(<svg)/, '$1');
+let xml = readFileSync(`${dir}/diagrama.bpmn`, 'utf8');
+for (const [de, para] of RENOMEAR) {
+  svg = svg.replace(new RegExp(`x="([\\d.]+)"([^>]*)>${de}<`), (_, x, resto) => `x="${(+x + (de.length - para.length) * 2.85).toFixed(2)}"${resto}>${para}<`);
+  xml = xml.replaceAll(`name="${de}`, `name="${para}`);
+}
 
 const texto = (s) => String(s ?? '').replace(/&#10;/g, ' ').replace(/&#34;|&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const attr = (tag, a) => { const m = new RegExp(`\\s${a}="([^"]*)"`).exec(tag); return m ? texto(m[1]) : null; };
@@ -31,7 +38,7 @@ const TEXTOS = [
   [/^(o )?projeto j[aá] est[aá]/i, 'A base precisa conhecer o projeto antes da primeira spec.'],
   [/^cadastrar projeto/i, 'Cria a página do projeto. Se ele é anterior às specs, registra o que se sabe dele hoje: é o marco zero, sem documentar o projeto inteiro.'],
   [/mudan[cç]a nova/i, 'Mudança nova começa uma spec; se não é nova, a spec já existe e é só retomar.'],
-  [/^abrir (a )?open ?spec/i, 'A pessoa abre a OpenSpec no repositório do projeto, como já se faz. A norma continua morando no repositório.'],
+  [/^abrir (a )?(open ?)?spec/i, 'A pessoa abre a spec no repositório do projeto, como já se faz: OpenSpec, Spec Kit ou a estrutura que o projeto usa. A spec continua morando no repositório.'],
   [/^acrescentar/i, 'Na mesma conversa, o Claude põe a spec na base com a nota da mudança. A partir daí ela aparece entre as abertas.'],
   [/^retomar/i, 'A base mostra onde a spec parou: tarefas feitas, registros e pendências.'],
   [/^implementar/i, 'O trabalho de sempre, no repositório do projeto. Os dois caminhos de antes chegam aqui.'],
@@ -39,7 +46,7 @@ const TEXTOS = [
   [/^todas as tarefas/i, 'Enquanto falta tarefa, o trabalho volta para a implementação.'],
   [/^validar/i, 'Verificar é um estado próprio da spec: tarefa marcada não vira aceite. O código e a revisão continuam no PR.'],
   [/^lan[cç]ar/i, 'O lançamento leva o link da spec, e a base guarda o link do item e do PR. Só links: nada é copiado de um lado para o outro.'],
-  [/^revisar/i, 'Quem aceita revisa. Quem aceita em cada projeto ainda é uma decisão do piloto; aqui, o tech lead.'],
+  [/^revisar/i, 'Quem aceita revisa: aqui, o tech lead. O que ele decide entra na base como registro.'],
   [/^foi aceita/i, 'A revisão decide se a entrega fecha ou volta.'],
   [/^ajustar/i, 'O retorno de quem revisou também entra como registro, e a entrega volta para a revisão.'],
   [/^arquivar/i, 'O Claude arquiva a spec: ela passa de aberta para feita.'],
@@ -133,6 +140,40 @@ button:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
 .mini{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin:2px 0 4px 2.6em}
 .mini .sim{color:var(--sim);font-weight:600}.mini .nao{color:var(--nao);font-weight:600}.mini .outra{color:var(--cob);font-weight:600}
 .nota{padding:14px max(4vw,16px) 28px;color:var(--mut);font-size:14px;margin:0}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:7px;vertical-align:1px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* Tela grande: tudo numa tela só, que termina logo abaixo de "Anterior" e "Próximo" (dono, 07/12). O painel tem
+   a altura da parada mais alta (medida no script), o desenho fica com o resto, e o caminho cabe em três colunas. */
+@media(min-width:761px) and (min-height:540px){
+  body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  .faixa{flex:none;padding-block:14px}
+  .folha{flex:1 1 0;height:auto;min-height:180px}
+  .painel{flex:none;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);border-bottom:0}
+  .parada{padding-block:18px 16px;overflow:auto}
+  .num{font-size:clamp(40px,4.4vw,60px)}
+  .respostas{grid-template-columns:repeat(auto-fit,minmax(13em,1fr));margin-top:14px}
+  .passa{margin-top:16px}
+  .caminho{padding-block:16px;overflow:auto;position:relative}
+  .caminho ol{columns:3 13em;column-gap:16px}
+  .ir{padding:3px 6px;font-size:14px;line-height:1.35}
+  .mini{margin-top:0;font-size:12px}
+  .nota{display:none}
+}
+/* Tela baixa (projetor de 720 linhas): título e textos menores, para sobrar altura para o desenho. */
+@media(min-width:761px) and (min-height:540px) and (max-height:820px){
+  .faixa{padding-block:10px}
+  h1{font-size:clamp(24px,2.6vw,30px)}
+  .faixa p{font-size:14px;line-height:1.4;margin-top:4px}
+  .num{font-size:38px}
+  .parada{padding-block:12px}
+  .parada h2{font-size:22px;margin-top:4px}
+  .parada p{font-size:15px;margin-top:4px}
+  .resp{min-height:44px;padding-block:4px}
+  .passa{margin-top:12px}
+  .caminho{padding-block:12px}
+  .caminho h3{margin-bottom:4px}
+  .ir{font-size:13px;padding-block:2px}
+}
 @media(max-width:760px){.painel{grid-template-columns:minmax(0,1fr)}.folha{height:clamp(220px,62vw,420px)}}
 @media(prefers-reduced-motion:reduce){.folha [data-element-id]{transition:none}}
 </style></head><body>
@@ -142,16 +183,16 @@ button:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
 <div class="ferr"><button id="toda" type="button" aria-pressed="false">Ver inteiro</button><button id="cheia" type="button">Tela cheia</button></div>
 </header>
 <section class="folha" id="folha" aria-label="Diagrama BPMN do processo">${svg}</section>
-<section class="painel">
-<div class="parada" aria-live="polite">
+<section class="painel" id="painel">
+<div class="parada" aria-live="polite"><div id="dentro">
 <div class="topo"><span class="num" id="num"></span><span class="chip" id="quem"></span></div>
 <h2 id="nome"></h2><p id="texto"></p>
 <div class="respostas" id="respostas"></div>
 <div class="passa"><button id="ant" type="button">Anterior</button><button id="prox" type="button">Próximo</button><span id="pos"></span></div>
-</div>
+</div></div>
 <nav class="caminho" aria-label="Todas as paradas"><h3>O caminho inteiro</h3><ol id="lista"></ol></nav>
 </section>
-<p class="nota">Proposta para o piloto da base de specs: o processo, quem aceita e o prazo ainda passam pelo aval do tech lead. As setas do teclado andam pelas paradas; numa decisão, escolha a resposta para seguir por ela.</p>
+<p class="nota">Proposta da base de specs do time. As setas do teclado andam pelas paradas; numa decisão, escolha a resposta para seguir por ela.</p>
 <script>
 {
 const P=${JSON.stringify(P)};
@@ -164,7 +205,8 @@ const gs=[...svg.querySelectorAll('[data-element-id]')].filter(g=>!/^(Participan
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const cor=q=>CORES[Math.max(0,QUEM.indexOf(q))%CORES.length];
 const chip=q=>q?'<i style="background:'+cor(q)+'"></i>'+esc(q):'';
-document.getElementById('lista').innerHTML=P.map((p,i)=>'<li><button class="ir" type="button" data-i="'+i+'"><b>'+esc(p.n||'·')+'</b><span>'+esc(p.nome)+'<small>'+esc(p.quem)+'</small></span></button>'
+// Quem faz vira a cor da raia (a mesma do chip da parada): a linha cabe em uma altura só.
+document.getElementById('lista').innerHTML=P.map((p,i)=>'<li><button class="ir" type="button" data-i="'+i+'" title="'+esc(p.quem)+'"><b>'+esc(p.n||'·')+'</b><span><i class="dot" style="background:'+cor(p.quem)+'"></i>'+esc(p.nome)+'<span class="vh">, '+esc(p.quem)+'</span></span></button>'
   +(p.respostas?'<div class="mini">'+p.respostas.map(r=>'<span class="'+r.cor+'">'+esc(r.rotulo)+' → '+esc(r.para>=0?(P[r.para].tipo==='passo'?P[r.para].n:P[r.para].nome):'?')+'</span>').join('')+'</div>':'')+'</li>').join('');
 const irs=[...document.querySelectorAll('.ir')];
 let i=0,todo=false,vb=TODO.slice(),anim=0;
@@ -186,6 +228,23 @@ const ir=(alvo)=>{
   const passo=t=>{const k=dur?Math.min(1,(t-t0)/dur):1,e=1-(1-k)**3;vb=de.map((v,j)=>v+(alvo[j]-v)*e);svg.setAttribute('viewBox',vb.join(' '));if(k<1)anim=requestAnimationFrame(passo)};
   anim=requestAnimationFrame(passo);
 };
+// O texto da parada, sem mexer no desenho: serve à tela e à medida do painel.
+const preenche=p=>{
+  document.getElementById('num').textContent=p.n||(p.tipo==='inicio'?'Início':'Fim');
+  document.getElementById('quem').innerHTML=chip(p.quem);
+  document.getElementById('nome').textContent=p.nome;
+  document.getElementById('texto').textContent=p.texto;
+  document.getElementById('respostas').innerHTML=(p.respostas??[]).map(r=>'<button type="button" class="resp '+r.cor+'" data-para="'+r.para+'"><b>'+esc(r.rotulo)+'</b><span>'+esc(r.para>=0?(P[r.para].tipo==='passo'?P[r.para].n+'. ':'')+P[r.para].nome:'')+'</span></button>').join('');
+};
+// Tela grande: o painel fica com a altura da parada mais alta, para "Anterior" e "Próximo" não pularem e o
+// desenho não mudar de tamanho de uma parada para outra.
+const painel=document.getElementById('painel'),dentro=document.getElementById('dentro');
+const mede=()=>{
+  if(getComputedStyle(document.body).display!=='flex'){painel.style.height='';return}
+  const ps=getComputedStyle(dentro.parentElement);let alto=0;
+  for(const p of P){preenche(p);alto=Math.max(alto,dentro.offsetHeight)}
+  painel.style.height=Math.ceil(alto+parseFloat(ps.paddingTop)+parseFloat(ps.paddingBottom))+'px';
+};
 const mostra=k=>{
   i=(k+P.length)%P.length;const p=P[i];
   const on=new Set([p.id,p.id+'_label']),tom={};
@@ -195,14 +254,11 @@ const mostra=k=>{
   for(const g of gs){const id=g.dataset.elementId;g.classList.remove('aceso','apagado','sim','nao','outra','segue');
     if(!on.has(id)){g.classList.add('apagado');continue}
     if(id===p.id)g.classList.add('aceso');else if(tom[id])g.classList.add(tom[id]);else if(p.setas.includes(id.replace(/_label$/,'')))g.classList.add('segue')}
-  document.getElementById('num').textContent=p.n||(p.tipo==='inicio'?'Início':'Fim');
-  document.getElementById('quem').innerHTML=chip(p.quem);
-  document.getElementById('nome').textContent=p.nome;
-  document.getElementById('texto').textContent=p.texto;
-  document.getElementById('respostas').innerHTML=(p.respostas??[]).map(r=>'<button type="button" class="resp '+r.cor+'" data-para="'+r.para+'"><b>'+esc(r.rotulo)+'</b><span>'+esc(r.para>=0?(P[r.para].tipo==='passo'?P[r.para].n+'. ':'')+P[r.para].nome:'')+'</span></button>').join('');
+  preenche(p);
   document.querySelectorAll('.resp').forEach(b=>b.onclick=()=>+b.dataset.para>=0&&mostra(+b.dataset.para));
   document.getElementById('pos').textContent='Parada '+(i+1)+' de '+P.length;
   irs.forEach((b,j)=>b.setAttribute('aria-current',j===i));
+  if(getComputedStyle(document.body).display==='flex')irs[i].scrollIntoView({block:'nearest',inline:'nearest'}); // tela baixa: a lista rola por dentro
   ir(todo?TODO:janela(p));
 };
 document.getElementById('ant').onclick=()=>mostra(i-1);
@@ -214,6 +270,9 @@ toda.onclick=()=>{todo=!todo;toda.setAttribute('aria-pressed',todo);toda.textCon
 document.getElementById('cheia').onclick=()=>{const f=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();f?.catch?.(()=>{})};
 const ro=new ResizeObserver(()=>{cancelAnimationFrame(anim);vb=todo?TODO.slice():janela(P[i]);svg.setAttribute('viewBox',vb.join(' '))});
 ro.observe(folha);
+let largura=0;
+new ResizeObserver(()=>{if(painel.clientWidth!==largura){largura=painel.clientWidth;mede();mostra(i)}}).observe(painel);
+document.fonts?.ready.then(()=>{mede();mostra(i)});
 mostra(0);
 }
 </script>
