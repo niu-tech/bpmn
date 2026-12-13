@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plano · Modelos abertos no Tutor BPMN</title>
+<style>
+  :root {
+    --tinta:#15161a; --suave:#5c5d67; --fraco:#8a8b94; --linha:#e6e6ec;
+    --fundo:#fbfbfd; --papel:#fff; --verde:#3f6b2e; --verde-fraco:#eef5e7;
+    --ambar:#8a4b12; --ambar-fraco:#fdf4e7; --azul:#2f5577; --azul-fraco:#eef3f9;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fundo); color:var(--tinta);
+    font:16px/1.55 "Segoe UI",-apple-system,Inter,Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  .env { max-width:880px; margin:0 auto; padding:40px 24px 52px; }
+  .marca { display:inline-flex; align-items:center; gap:9px; font-size:12px; font-weight:600;
+    letter-spacing:.12em; text-transform:uppercase; color:var(--verde); }
+  .marca::before { content:""; width:26px; height:3px; background:var(--verde); border-radius:2px; }
+  h1 { font-size:29px; line-height:1.15; letter-spacing:-.02em; font-weight:600; margin:14px 0 10px; }
+  .sub { font-size:16.5px; color:var(--suave); margin:0 0 26px; max-width:64ch; }
+  .numeros { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:34px; }
+  .num { background:var(--verde-fraco); border:1px solid #d9e7cd; border-radius:13px; padding:13px 15px; }
+  .num b { display:block; font-size:21px; font-weight:600; line-height:1.15; color:var(--verde); }
+  .num span { display:block; font-size:12.5px; color:var(--fraco); margin-top:4px; }
+  h2 { font-size:13px; font-weight:600; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--fraco); margin:0 0 12px; }
+  section { margin-bottom:32px; }
+  .decide { background:var(--ambar-fraco); border:1px solid #f0dfc2; border-radius:13px; padding:16px 19px; }
+  .decide .q { display:grid; grid-template-columns:28px 1fr; gap:6px 10px; padding:9px 0;
+    border-bottom:1px solid #f2e4cc; font-size:14.5px; }
+  .decide .q:last-child { border-bottom:none; }
+  .decide .q i { font-style:normal; font-weight:700; color:var(--ambar); font-size:18px; line-height:1.2; }
+  .decide .q b { font-weight:600; }
+  .decide .q span { display:block; color:#5d5446; font-size:13.5px; margin-top:2px; }
+  .grade { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+  .cartao { background:var(--papel); border:1px solid var(--linha); border-radius:13px; padding:14px 16px; }
+  .cartao b { display:block; font-weight:600; font-size:14.5px; }
+  .cartao span { display:block; color:var(--suave); font-size:13.5px; margin-top:3px; }
+  .cartao em { font-style:normal; font-size:12px; font-weight:600; color:var(--azul);
+    background:var(--azul-fraco); border-radius:20px; padding:2px 9px; display:inline-block; margin-bottom:7px; }
+  table { width:100%; border-collapse:collapse; background:var(--papel); border:1px solid var(--linha);
+    border-radius:13px; overflow:hidden; font-size:14px; }
+  th, td { text-align:left; padding:10px 14px; border-bottom:1px solid #f1f1f5; vertical-align:top; }
+  th { font-size:12px; font-weight:600; color:var(--fraco); letter-spacing:.06em; text-transform:uppercase; background:#fafafc; }
+  tr:last-child td { border-bottom:none; }
+  td.onde { white-space:nowrap; font-weight:600; }
+  .casa { color:var(--verde); } .l4 { color:var(--azul); } .ref { color:var(--fraco); }
+  .barra { display:flex; height:30px; border-radius:9px; overflow:hidden; border:1px solid var(--linha);
+    background:var(--papel); font-size:12px; font-weight:600; }
+  .barra div { display:flex; align-items:center; justify-content:center; white-space:nowrap; }
+  .legenda { display:flex; justify-content:space-between; font-size:12.5px; color:var(--fraco); margin-top:6px; }
+  .passos { counter-reset:p; list-style:none; padding:0; margin:0; background:var(--papel);
+    border:1px solid var(--linha); border-radius:13px; overflow:hidden; }
+  .passos li { counter-increment:p; display:grid; grid-template-columns:30px 1fr auto; gap:10px;
+    padding:11px 16px; border-bottom:1px solid #f1f1f5; font-size:14.5px; align-items:baseline; }
+  .passos li:last-child { border-bottom:none; }
+  .passos li::before { content:counter(p); font-weight:700; color:var(--verde); }
+  .passos li span { color:var(--fraco); font-size:13px; white-space:nowrap; }
+  .nota { font-size:13px; color:var(--fraco); margin:8px 2px 0; }
+  code { font-family:Consolas,"SF Mono",monospace; font-size:.88em; background:#f2f2f6; padding:1px 5px; border-radius:4px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--linha);
+    font-size:12.5px; color:var(--fraco); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  @media (max-width:720px){ .numeros{grid-template-columns:repeat(2,1fr);} .grade{grid-template-columns:1fr;}
+    .passos li{grid-template-columns:26px 1fr;} .passos li span{grid-column:2;} th:nth-child(2),td:nth-child(2){display:none;} }
+</style>
+</head>
+<body>
+<div class="env">
+
+  <span class="marca">Plano · para aprovar</span>
+  <h1>Modelos abertos no Tutor BPMN: a mesma tarefa, o mesmo juiz, só o modelo muda</h1>
+  <p class="sub">Cada modelo recebe a descrição em português e desenha o processo chamando as
+  <b>22 ferramentas do Tutor</b>, com o mesmo prompt do produto. O juiz do
+  <code>montar-por-descricao</code> dá a nota. Nenhuma unidade é gasta antes de o piloto em casa provar a ponte.</p>
+
+  <div class="numeros">
+    <div class="num"><b>20</b><span>descrições em pt-BR, públicas ou sintéticas</span></div>
+    <div class="num"><b>6 + Gemini</b><span>abertos: 4 na L4 e 2 em casa</span></div>
+    <div class="num"><b>~10–14</b><span>unidades numa sessão (teto: 20)</span></div>
+    <div class="num"><b>0</b><span>unidade até o piloto passar</span></div>
+  </div>
+
+  <section>
+    <h2>O que você decide</h2>
+    <div class="decide">
+      <div class="q"><i>1</i><p style="margin:0"><b>O orientador aceita a frente no escopo?</b>
+        <span>Até a resposta dele, só ando no que não gasta unidade: a ponte, as descrições e o piloto.</span></p></div>
+      <div class="q"><i>2</i><p style="margin:0"><b>A tarefa: as ferramentas do Tutor (recomendo) ou o XML direto?</b>
+        <span>As ferramentas medem o que o Tutor faz. O XML direto mede outra tarefa, que o BEF4LLM já mediu em inglês.</span></p></div>
+      <div class="q"><i>3</i><p style="margin:0"><b>O orçamento: até ~14 unidades numa sessão gravada, com teto de 20?</b>
+        <span>Se o piloto projetar mais de 20, eu volto antes de ligar a L4.</span></p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>As descrições: 20, nada privado</h2>
+    <div class="grade">
+      <div class="cartao"><em>15 · PET</em><b>Corpus PET (licença MIT), traduzido pelo Qwen4 em casa</b>
+        <span>As anotações dele (atividades, atores e decisões) dão o <code>esperado</code> de cada roteiro, que eu confiro à mão.</span></div>
+      <div class="cartao"><em>4 · sintéticas</em><b>Escritas pelo Claude, no jeito de falar de um aluno</b>
+        <span>Servem só para avaliar; isso fica anotado na nota, porque o reforço (item 3) vai precisar de outros dados.</span></div>
+      <div class="cartao"><em>1 · do repo</em><b><code>pedido-de-material-pobre</code></b>
+        <span>A descrição pobre da prova 7.7, que já está no repositório.</span></div>
+      <div class="cartao"><em>fora</em><b>O processo da INFIS, o BEF4LLM e o MaD</b>
+        <span>O da INFIS, por regra. O BEF4LLM e o MaD ficam de fora porque não achei a licença deles.</span></div>
+    </div>
+    <p class="nota">Os outros 30 textos do PET ficam reservados para o item 3, sem tradução por enquanto: teste e treino separados por processo.</p>
+  </section>
+
+  <section>
+    <h2>Os modelos</h2>
+    <table>
+      <tr><th>Modelo</th><th>Tamanho</th><th>Licença</th><th>Onde</th></tr>
+      <tr><td>Qwen3.8-27B</td><td>denso 27B, o Qwen mais novo</td><td>Apache 2.0*</td><td class="onde l4">L4</td></tr>
+      <tr><td>Gemma 4 31B</td><td>denso 31B, com chamada de função nativa</td><td>Apache 2.0</td><td class="onde l4">L4</td></tr>
+      <tr><td>Qwen3-32B</td><td>denso 32B, a ponte com os artigos de 2025</td><td>Apache 2.0</td><td class="onde l4">L4</td></tr>
+      <tr><td>Mistral Small 3.2</td><td>denso 24B</td><td>Apache 2.0</td><td class="onde l4">L4</td></tr>
+      <tr><td>Ministral 3 14B</td><td>denso 14B, cabe na 5070</td><td>Apache 2.0</td><td class="onde casa">casa</td></tr>
+      <tr><td>Qwen4-35B-A3B</td><td>MoE, 3B ativos, o UD-Q4_K_M de casa</td><td>Apache 2.0</td><td class="onde casa">casa</td></tr>
+      <tr><td>Gemini</td><td>o modelo do produto, como referência (não é aberto)</td><td>—</td><td class="onde ref">sua chave</td></tr>
+    </table>
+    <p class="nota">* Os resumos que achei divergem sobre essa licença. Confiro o card oficial de cada modelo antes de baixar.</p>
+  </section>
+
+  <section>
+    <h2>As métricas</h2>
+    <div class="grade">
+      <div class="cartao"><b>Validade</b><span>A % de chamadas de ferramenta bem formadas e executadas, e se o XML final reabre no bpmn-js sem aviso.</span></div>
+      <div class="cartao"><b>Nota do juiz</b><span>Os defeitos por desenho (pontas soltas, decisão, leitura e raias) e se o desenho cumpre o <code>esperado</code>. A nota é a % de desenhos sem defeito.</span></div>
+      <div class="cartao"><b>Tempo</b><span>Os segundos por descrição e os tokens por segundo. Casa e L4 não se comparam, por isso a tabela diz a placa.</span></div>
+      <div class="cartao"><b>Unidades</b><span>O <code>colab usage</code> antes e depois, rateado pelo tempo de cada modelo.</span></div>
+    </div>
+    <p class="nota">Cada par modelo × descrição roda uma vez, na temperatura 0 e sem o modo de pensar.</p>
+  </section>
+
+  <section>
+    <h2>O motor e a sessão</h2>
+    <div class="grade">
+      <div class="cartao"><em>llama.cpp</em><b>O mesmo motor e a mesma quantização (Q4_K_M) de casa</b>
+        <span>Assim, só o modelo varia. O vLLM pediria um AWQ diferente para cada modelo, e 27–32B em FP8 não cabe nos 22,5 GB.</span></div>
+      <div class="cartao"><em>sem túnel</em><b>Tudo dentro da VM</b>
+        <span>Vão para lá o clone esparso do repositório público (sem <code>avaliacao/descricoes/</code>), o site, o Chromium e o <code>llama-server</code> no localhost. O resultado volta em JSON.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>O orçamento</h2>
+    <div class="barra" role="img" aria-label="Piloto em casa: zero unidades; sessão na L4: 10 a 14; folga até o teto de 20">
+      <div style="width:6%;background:var(--verde-fraco);color:var(--verde)">0</div>
+      <div style="width:64%;background:var(--azul-fraco);color:var(--azul)">sessão L4 · 4 modelos × 20 · ~5–6 h · ~10–14 un.</div>
+      <div style="width:30%;background:#f6f6f9;color:var(--fraco)">folga até 20</div>
+    </div>
+    <div class="legenda"><span>piloto em casa</span><span>teto, e o ok antes de passar</span></div>
+    <p class="nota">A conta é estimativa (L4 a ~2 unidades por hora; um 27–32B a ~12–15 tokens/s). O piloto mede os tokens de verdade e firma o número.</p>
+  </section>
+
+  <section>
+    <h2>Os passos</h2>
+    <ol class="passos">
+      <li><div>A ponte: um modo novo no <code>montar-por-descricao</code> que fala com um servidor OpenAI-compatível</div><span>casa · 0 un.</span></li>
+      <li><div>As 20 descrições e o <code>esperado</code> de cada uma em <code>avaliacao/modelos-abertos/</code></div><span>casa · 0 un.</span></li>
+      <li><div>O piloto: o Qwen4 e o Ministral nas 20 descrições, e o Gemini pela mesma ponte</div><span>casa · 0 un.</span></li>
+      <li><div>A sessão na L4, gravada (pauta: “o plano Pro do Gemini de verdade”)</div><span>~10–14 un.</span></li>
+      <li><div>A tabela no repositório e na nota do TCC, o cartão e o checkpoint</div><span>casa</span></li>
+    </ol>
+  </section>
+
+  <footer>
+    <span>TCC · Tutor BPMN · frente “Avaliação de modelos abertos”</span>
+    <span>13 de dezembro de 2026</span>
+  </footer>
+
+</div>
+</body>
+</html>
