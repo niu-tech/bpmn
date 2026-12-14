@@ -721,8 +721,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pasta = `artifacts/descricao/${roteiro.nome}${bpmn ? '-arquivo' : ponteUrl ? `-${arg('--rotulo', idModelo).replace(/[^\w.-]+/g, '_')}` : voz ? '-voz' : ''}`;
   // Pensar desligado no llama-server (template do Qwen); o endpoint do Google recusa campo que não conhece.
   const extras = JSON.parse(arg('--extras', doGoogle ? '{}' : '{"chat_template_kwargs":{"enable_thinking":false}}'));
-  // A cota gratuita do Gemini e' de 5 pedidos por minuto: o 429 "por minuto" espera o que o servidor
-  // manda e tenta de novo; a espera fica em `msCota`, fora do tempo do modelo. Cota do DIA para.
+  // A cota gratuita do Gemini e' de 5 pedidos por minuto: o 429 "por minuto" e o 503 esperam o que o
+  // servidor manda (ou 30 s) e tentam de novo; a espera fica em `msCota`, fora do tempo do modelo. Cota do DIA para.
   let msCota = 0;
   const pedir = async (corpo) => {
     for (let tentativa = 0; ; tentativa++) {
@@ -734,8 +734,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         signal: AbortSignal.timeout(15 * 60000),
       });
       const texto = await resp.text();
-      const espera = resp.status === 429 && !/PerDay/i.test(texto) && /retry in ([\d.]+)s/.exec(texto);
-      if (espera && tentativa < 10) { const ms = (Number(espera[1]) + 2) * 1000; await new Promise((r) => setTimeout(r, ms)); msCota += Date.now() - t0; continue; }
+      // 503 ("high demand") tambem espera: e' o servidor cheio, nao o modelo errando.
+      const passageiro = resp.status === 503 || (resp.status === 429 && !/PerDay/i.test(texto));
+      if (passageiro && tentativa < 12) {
+        const ms = (Number(/retry in ([\d.]+)s/.exec(texto)?.[1] ?? 30) + 2) * 1000;
+        await new Promise((r) => setTimeout(r, ms)); msCota += Date.now() - t0; continue;
+      }
       if (!resp.ok) throw new Error(`servidor ${resp.status}: ${(/"message":\s*"([^"]{0,300})/.exec(texto)?.[1] ?? texto.slice(0, 300))}`);
       return JSON.parse(texto);
     }

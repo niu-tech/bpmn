@@ -38,12 +38,15 @@ if (argv.includes('--tabela')) {
     const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
     linhas.push({
       ...m,
-      descricoes: `${ok.length}/${roteiros.length}`,
+      // A conversa que quebrou (JSON de chamada que o servidor nao le, contexto estourado) conta
+      // como falha no total: o aluno teria ficado sem desenho.
+      descricoes: `${rs.length}/${roteiros.length}`,
+      quebradas: rs.length - ok.length,
       chamadasOk: pct(chamadas.filter((c) => c.ok).length, chamadas.length),
       argumentosInvalidos: chamadas.filter((c) => c.erro === 'argumentos_invalidos').length,
-      xmlReabre: pct(ok.filter((r) => r.xmlValido?.ok).length, ok.length),
-      semDefeitoDeEstrutura: pct(ok.filter((r) => est(r) === 0).length, ok.length),
-      semDefeito: pct(ok.filter((r) => r.defeitos.length === 0).length, ok.length),
+      xmlReabre: pct(ok.filter((r) => r.xmlValido?.ok).length, rs.length),
+      semDefeitoDeEstrutura: pct(ok.filter((r) => est(r) === 0).length, rs.length),
+      semDefeito: pct(ok.filter((r) => r.defeitos.length === 0).length, rs.length),
       estruturaMedia: +(ok.reduce((t, r) => t + est(r), 0) / (ok.length || 1)).toFixed(1),
       leituraMedia: +(ok.reduce((t, r) => t + r.defeitos.length - est(r), 0) / (ok.length || 1)).toFixed(1),
       segundosMediana: seg.length ? Math.round(seg[Math.floor(seg.length / 2)]) : null,
@@ -52,9 +55,15 @@ if (argv.includes('--tabela')) {
     });
   }
   writeFileSync(`${PASTA}/resultado.json`, JSON.stringify({ quando: new Date().toISOString(), roteiros: roteiros.length, linhas }, null, 2));
-  const cab = '| Modelo | Onde | Descrições | Chamadas ok | XML reabre | Sem defeito de estrutura | Defeitos de estrutura (média) | Defeitos de leitura (média) | Sem defeito nenhum | s por descrição (mediana) | tok/s | Unidades |';
+  const cab = '| Modelo | Onde | Descrições | Quebradas | Chamadas ok | XML reabre | Sem defeito de estrutura | Defeitos de estrutura (média) | Defeitos de leitura (média) | Sem defeito nenhum | s por descrição (mediana) | tok/s | Unidades |';
   const md = [cab, `|${cab.split('|').slice(1, -1).map(() => '---').join('|')}|`,
-    ...linhas.map((l) => `| ${l.nome} | ${l.onde} | ${l.descricoes} | ${l.chamadasOk}% | ${l.xmlReabre}% | **${l.semDefeitoDeEstrutura}%** | ${l.estruturaMedia} | ${l.leituraMedia} | ${l.semDefeito}% | ${l.segundosMediana} | ${l.tokS ?? '—'} | ${l.unidades ?? '—'} |`)];
+    ...linhas.map((l) => `| ${l.nome} | ${l.onde} | ${l.descricoes} | ${l.quebradas} | ${l.chamadasOk}% | ${l.xmlReabre}% | **${l.semDefeitoDeEstrutura}%** | ${l.estruturaMedia} | ${l.leituraMedia} | ${l.semDefeito}% | ${l.segundosMediana} | ${l.tokS ?? '—'} | ${l.unidades ?? '—'} |`)];
+  // Descrição × modelo: os defeitos de estrutura de cada corrida (— = não rodou; ! = erro do servidor).
+  const comLinha = meta.filter((m) => linhas.some((l) => l.rotulo === m.rotulo));
+  const celula = (f, rot) => { const p = saidaDe(f, rot); if (!existsSync(p)) return '—'; const r = JSON.parse(readFileSync(p, 'utf8')); return r.ponte?.erro ? '!' : String(r.defeitos.filter((d) => !LEITURA.has(d.tipo)).length); };
+  md.push('', '**Defeitos de estrutura por descrição** (0 = o processo saiu certo; a leitura fica de fora)', '',
+    `| Descrição | ${comLinha.map((m) => m.rotulo).join(' | ')} |`, `|---|${comLinha.map(() => '---').join('|')}|`,
+    ...roteiros.map((f) => `| ${nomeDe(f)} | ${comLinha.map((m) => celula(f, m.rotulo)).join(' | ')} |`));
   writeFileSync(`${PASTA}/resultado.md`, `${md.join('\n')}\n`);
   console.log(md.join('\n'));
   process.exit(0);
@@ -62,8 +71,10 @@ if (argv.includes('--tabela')) {
 
 const modelo = arg('--modelo'); const id = arg('--id'); const rotulo = arg('--rotulo', id);
 if (!modelo || !id) { console.error('uso: --modelo <url do /v1> --id <modelo> [--rotulo <r>] [--paralelo N]'); process.exit(2); }
-// Refaz o que nao existe e o que parou em erro do servidor (cota, queda); o resto ja' esta' pago.
-const feito = (f) => existsSync(saidaDe(f, rotulo)) && !JSON.parse(readFileSync(saidaDe(f, rotulo), 'utf8')).ponte?.erro;
+// Refaz o que nao existe e o que parou em erro de PASSAGEM (cota, servidor cheio, queda). O erro que
+// o modelo causou (JSON que o servidor nao le, contexto estourado) fica: e' resultado, nao acidente.
+const PASSAGEM = /servidor (429|502|503|504)|fetch failed|ECONNRE|a ponte nao rodou/;
+const feito = (f) => existsSync(saidaDe(f, rotulo)) && !PASSAGEM.test(JSON.parse(readFileSync(saidaDe(f, rotulo), 'utf8')).ponte?.erro ?? '');
 const fila = roteiros.filter((f) => argv.includes('--refazer') || !feito(f));
 const paralelo = Number(arg('--paralelo', 1));
 console.log(`${rotulo}: ${fila.length} de ${roteiros.length} descrições a rodar, ${paralelo} por vez`);
