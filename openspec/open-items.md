@@ -981,3 +981,9 @@ guardado em lugar nenhum"*.
 - **Correção do nome ouvido errado**: a frase genérica ("confere os nomes…"), com OpenSpec junto,
   fez o modelo renomear oito passos e esquecer a raia. A frase específica, como diria quem olha a
   tela ("o nome que você ouviu como Cloud é Claude"), renomeia a raia nas duas corridas.
+- **O juiz não vê pool vazio por cima de outro** (avaliação de modelos abertos, 14/12): no
+  `pet-08-seguro-de-carro` do Qwen3.8-27B, o modelo criou um segundo participante ("Cliente",
+  vazio) em cima da raia de análise, e o juiz deu zero defeitos. A sobreposição de formas não
+  conta participante nem raia, e participante sem nenhuma tarefa dentro não é defeito. Evidência:
+  `artifacts/descricao/pet-08-seguro-de-carro-qwen3.8-27b/diagrama.png`. Dos 8 desenhos que o juiz
+  deu como certos na rodada, foi o único errado à vista. **Aberto.**

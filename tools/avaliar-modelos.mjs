@@ -42,6 +42,8 @@ if (argv.includes('--tabela')) {
       // como falha no total: o aluno teria ficado sem desenho.
       descricoes: `${rs.length}/${roteiros.length}`,
       quebradas: rs.length - ok.length,
+      // So' conversou: nenhuma tarefa na tela (o Mistral Small descreve o desenho em vez de chamar a ferramenta).
+      naoDesenhou: ok.filter((r) => !r.contagem?.tarefas).length,
       chamadasOk: pct(chamadas.filter((c) => c.ok).length, chamadas.length),
       argumentosInvalidos: chamadas.filter((c) => c.erro === 'argumentos_invalidos').length,
       xmlReabre: pct(ok.filter((r) => r.xmlValido?.ok).length, rs.length),
@@ -55,9 +57,9 @@ if (argv.includes('--tabela')) {
     });
   }
   writeFileSync(`${PASTA}/resultado.json`, JSON.stringify({ quando: new Date().toISOString(), roteiros: roteiros.length, linhas }, null, 2));
-  const cab = '| Modelo | Onde | Descrições | Quebradas | Chamadas ok | XML reabre | Sem defeito de estrutura | Defeitos de estrutura (média) | Defeitos de leitura (média) | Sem defeito nenhum | s por descrição (mediana) | tok/s | Unidades |';
+  const cab = '| Modelo | Onde | Descrições | Quebradas | Não desenhou | Chamadas ok | XML reabre | Sem defeito de estrutura | Defeitos de estrutura (média) | Defeitos de leitura (média) | Sem defeito nenhum | s por descrição (mediana) | tok/s | Unidades |';
   const md = [cab, `|${cab.split('|').slice(1, -1).map(() => '---').join('|')}|`,
-    ...linhas.map((l) => `| ${l.nome} | ${l.onde} | ${l.descricoes} | ${l.quebradas} | ${l.chamadasOk}% | ${l.xmlReabre}% | **${l.semDefeitoDeEstrutura}%** | ${l.estruturaMedia} | ${l.leituraMedia} | ${l.semDefeito}% | ${l.segundosMediana} | ${l.tokS ?? '—'} | ${l.unidades ?? '—'} |`)];
+    ...linhas.map((l) => `| ${l.nome} | ${l.onde} | ${l.descricoes} | ${l.quebradas} | ${l.naoDesenhou} | ${l.chamadasOk}% | ${l.xmlReabre}% | **${l.semDefeitoDeEstrutura}%** | ${l.estruturaMedia} | ${l.leituraMedia} | ${l.semDefeito}% | ${l.segundosMediana} | ${l.tokS ?? '—'} | ${l.unidades ?? '—'} |`)];
   // Descrição × modelo: os defeitos de estrutura de cada corrida (— = não rodou; ! = erro do servidor).
   const comLinha = meta.filter((m) => linhas.some((l) => l.rotulo === m.rotulo));
   const celula = (f, rot) => { const p = saidaDe(f, rot); if (!existsSync(p)) return '—'; const r = JSON.parse(readFileSync(p, 'utf8')); return r.ponte?.erro ? '!' : String(r.defeitos.filter((d) => !LEITURA.has(d.tipo)).length); };
