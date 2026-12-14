@@ -1,9 +1,8 @@
 [
-  { "rotulo": "gemini", "nome": "Gemini 3.8 Flash (referência, não é aberto)", "onde": "API do Google, chave do dono", "pesos": "—", "licenca": "proprietário", "unidades": 0 },
-  { "rotulo": "qwen4", "nome": "Qwen4-35B-A3B (MoE, 3B ativos)", "onde": "casa, RTX 5070 12 GB", "pesos": "UD-Q4_K_M", "licenca": "Apache-2.0", "unidades": 0 },
-  { "rotulo": "ministral3-14b", "nome": "Ministral 3 14B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null },
-  { "rotulo": "mistral-small3.2-24b", "nome": "Mistral Small 3.2 24B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null },
-  { "rotulo": "qwen3.8-27b", "nome": "Qwen3.8-27B", "onde": "Colab L4", "pesos": "UD-Q4_K_M", "licenca": "Apache-2.0", "unidades": null },
-  { "rotulo": "gemma4-31b", "nome": "Gemma 4 31B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null },
-  { "rotulo": "qwen3-32b", "nome": "Qwen3-32B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null }
+  {"rotulo": "qwen4", "nome": "Qwen4-35B-A3B (MoE, 3B ativos)", "onde": "casa, RTX 5070 12 GB", "pesos": "UD-Q4_K_M", "licenca": "Apache-2.0", "unidades": 0},
+  {"rotulo": "ministral3-14b", "nome": "Ministral 3 14B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null},
+  {"rotulo": "mistral-small3.2-24b", "nome": "Mistral Small 3.2 24B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null},
+  {"rotulo": "qwen3.8-27b", "nome": "Qwen3.8-27B", "onde": "Colab L4", "pesos": "UD-Q4_K_M", "licenca": "Apache-2.0", "unidades": null},
+  {"rotulo": "gemma4-31b", "nome": "Gemma 4 31B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null},
+  {"rotulo": "qwen3-32b", "nome": "Qwen3-32B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": null}
 ]

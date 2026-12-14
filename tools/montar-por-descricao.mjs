@@ -187,8 +187,9 @@ export async function conversarPelaPonte({ avaliar, pedir, turnos, teto = 40, ex
         r.chamadas.push({ turno: i + 1, nome, ok: resposta?.ok !== false, erro: resposta?.erro ?? null });
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(resposta ?? null) });
       }
-      // A entrega fecha a vez, como no produto: o texto é a resposta ao aluno.
-      if (entregou) break;
+      // A entrega fecha a vez, como no produto: o texto é a resposta ao aluno. Ele entra também como
+      // fala do assistente: template que exige papéis alternados (o do Mistral) recusa `tool` -> `user`.
+      if (entregou) { msgs.push({ role: 'assistant', content: r.falas.at(-1) || '.' }); break; }
     }
     if (r.erro) break;
   }
@@ -692,15 +693,18 @@ async function autotesteDaPonte() {
   const roteiro = [
     { tool_calls: [{ id: 'abc', function: { name: 'criar_sequencia', arguments: '{"passos":[]}' } }, { id: 'x', function: { name: 'criar_sequencia', arguments: '{quebrado' } }] },
     { tool_calls: [{ function: { name: 'entregar_resposta', arguments: '{"texto":"Pronto: desenhei."}' } }] },
+    { content: 'Mudei.' },
   ];
   const vistos = [];
   const pedir = async (corpo) => { vistos.push(structuredClone(corpo.messages)); return { choices: [{ message: roteiro[vistos.length - 1] }], usage: { prompt_tokens: 10, completion_tokens: 5 } }; };
-  const r = await conversarPelaPonte({ avaliar, pedir, turnos: ['Desenhe a compra.'] });
+  const r = await conversarPelaPonte({ avaliar, pedir, turnos: ['Desenhe a compra.', 'Agora mude.'] });
+  // Papéis alternados no segundo turno: depois do `tool` da entrega vem a fala do assistente, não o usuário.
+  ok(vistos[2].slice(-2).map((m) => m.role).join() === 'assistant,user', `papeis no 2o turno: ${vistos[2].map((m) => m.role)}`);
   ok(vistos[0][1].content === 'CONTEXTO\n\nDesenhe a compra.', 'o quadro nao foi junto da pergunta');
   ok(naPagina.length === 1 && naPagina[0].includes('"criar_sequencia"'), 'a ferramenta nao rodou na pagina uma vez so');
   ok(r.chamadas.map((c) => `${c.nome}:${c.ok}`).join() === 'criar_sequencia:true,criar_sequencia:false,entregar_resposta:true', `chamadas: ${JSON.stringify(r.chamadas)}`);
   ok(vistos[1].filter((m) => m.role === 'tool').every((m) => /^[a-zA-Z0-9]{9}$/.test(m.tool_call_id)), 'id de chamada fora do formato de 9 caracteres');
-  ok(r.falas.join() === 'Pronto: desenhei.' && r.voltas === 2 && r.tokens.saida === 10, `falas/voltas/tokens: ${JSON.stringify(r)}`);
+  ok(r.falas.join() === 'Pronto: desenhei.,Mudei.' && r.voltas === 3 && r.tokens.saida === 15, `falas/voltas/tokens: ${JSON.stringify(r)}`);
   console.log('autoteste da ponte ok: quadro junto da pergunta, ferramenta na pagina, JSON quebrado contado, entrega fecha a vez.');
 }
 
@@ -781,7 +785,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     writeFileSync(`${pasta}/diagrama.svg`, colhido.svg);
     // O desenho INTEIRO em PNG: a tela mostra só o que coube na janela, e o painel cobre um canto.
     const [, w, h] = /width="(\d+)[^"]*" height="(\d+)/.exec(colhido.svg) ?? [null, 1600, 1000];
-    await dirigir({ url: pathToFileURL(resolve(`${pasta}/diagrama.svg`)).href, espera: 800, largura: Math.min(Number(w) + 20, 6000), altura: Math.min(Number(h) + 20, 4000), shot: `${pasta}/diagrama.png` });
+    // Piso de 400x300: o diagrama vazio (modelo que so' conversou) vira um SVG de poucos pixels, e o
+    // Chrome sem janela trava 180 s na captura de uma janela desse tamanho (prova na L4, 14/12).
+    const lado = (v, min, max) => Math.min(Math.max(Number(v) + 20, min), max);
+    await dirigir({ url: pathToFileURL(resolve(`${pasta}/diagrama.svg`)).href, espera: 800, largura: lado(w, 400, 6000), altura: lado(h, 300, 4000), shot: `${pasta}/diagrama.png` });
   }
   const { xml: _x, svg: _s, sessao, ...geometria } = colhido;
   writeFileSync(`${pasta}/colhido.json`, JSON.stringify(geometria));
