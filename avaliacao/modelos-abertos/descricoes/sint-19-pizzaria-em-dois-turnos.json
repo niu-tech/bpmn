@@ -1,0 +1,21 @@
+{
+  "nome": "sint-19-pizzaria-em-dois-turnos",
+  "fonte": "Escrita pelo Claude no jeito de falar de um aluno, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Duas falas: a segunda muda o desenho que já existe (um passo e uma decisão no meio).",
+  "turnos": [
+    "Desenha pra mim o delivery de uma pizzaria: o pedido chega pelo aplicativo, a cozinha prepara a pizza e o motoboy entrega.",
+    "Ah, esqueci: antes de preparar, o atendente confirma o pagamento. Se o pagamento não passar, cancela o pedido."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "decisoes": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 7,
+    "alcanca": [
+      [
+        "pagamento",
+        "Preparar"
+      ]
+    ]
+  }
+}

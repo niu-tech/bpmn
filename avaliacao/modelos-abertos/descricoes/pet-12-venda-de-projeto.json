@@ -1,0 +1,13 @@
+{
+  "nome": "pet-12-venda-de-projeto",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-6.4. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-6.4), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O primeiro passo é levantar o contato de possíveis clientes. Isso pode ser feito de vários jeitos. Às vezes compramos contatos para ligação fria, às vezes nossa equipe de marketing participa de feiras e às vezes a gente simplesmente conhece alguém que se interessa pelo produto. Depois começamos a ligar para o cliente. Isso é feito pela equipe do call center. Eles descobrem a pessoa de contato e o orçamento que estaria disponível para o projeto. Claro que perguntar se o cliente tem interesse também é importante. Se não tiver, deixamos ele em paz, a não ser que o orçamento do projeto seja enorme. Nesse caso, o chefe de desenvolvimento tenta conquistar o cliente pessoalmente. Se no fim o cliente tiver interesse, o próximo passo é uma apresentação online detalhada. Ela é feita por um representante de vendas ou, quando a apresentação é mais técnica, por um funcionário de pré-vendas. Depois esperamos o cliente nos procurar. Se ele não nos procurar em 2 semanas, um representante de vendas liga para ele. A última fase é fazer a proposta comercial."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 6,
+    "tarefasMax": 15
+  }
+}

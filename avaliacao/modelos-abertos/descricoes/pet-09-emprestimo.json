@@ -1,0 +1,13 @@
+{
+  "nome": "pet-09-emprestimo",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-5.1. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-5.1), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O processo de aprovação de empréstimo começa ao receber o pedido de um cliente para um valor de empréstimo. O serviço web de análise de risco é chamado para avaliar o pedido. Se o empréstimo for pequeno e o cliente for de baixo risco, o empréstimo é aprovado. Se o cliente for de alto risco, o empréstimo é negado. Se o cliente precisar de mais análise ou o valor for de 10 mil reais ou mais, o pedido vai para o serviço web do aprovador. O cliente recebe a resposta do avaliador ou do aprovador."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 3,
+    "tarefasMax": 8
+  }
+}

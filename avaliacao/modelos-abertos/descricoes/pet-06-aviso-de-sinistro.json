@@ -1,0 +1,13 @@
+{
+  "nome": "pet-06-aviso-de-sinistro",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-3.6. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-3.6), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "Quando chega um sinistro, primeiro se confere se o reclamante é segurado pela empresa. Se não for, o reclamante é avisado de que o sinistro será recusado. Se for, avalia-se a gravidade do sinistro. Conforme o resultado (sinistro simples ou complexo), os formulários certos são enviados ao reclamante. Quando os formulários voltam, confere-se se estão completos. Se trouxerem todos os dados necessários, o sinistro é registrado no sistema de gestão de sinistros, o que encerra o processo de aviso de sinistro. Senão, o reclamante é avisado para atualizar os formulários. Quando os formulários atualizados chegam, eles são conferidos de novo."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 5,
+    "tarefasMax": 11
+  }
+}

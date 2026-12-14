@@ -1,0 +1,19 @@
+{
+  "nome": "pet-11-pedido-ao-fornecedor",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-6.2. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-6.2), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O processo começa todo mês, no dia primeiro, quando a Montadora faz um pedido ao fornecedor para pedir mais peças. a) A Montadora envia o pedido ao fornecedor. b) O fornecedor processa o pedido. c) O fornecedor envia uma nota fiscal à Montadora. d) A Montadora recebe a nota fiscal."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "fins": 1,
+    "decisoes": 0,
+    "tarefasMin": 4,
+    "tarefasMax": 6,
+    "raias": [
+      "montadora",
+      "fornecedor"
+    ]
+  }
+}

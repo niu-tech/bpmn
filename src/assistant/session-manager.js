@@ -31,6 +31,7 @@ import { promptDoPerfil } from './agent/render.js';
 import { resolverContexto } from './agent/resolve.js';
 import { startCapture, startPlayback, criarDetectorDeFala } from './live/audio.js';
 import { createSession } from './live/session.js';
+import { buildSetup } from './live/protocol.js';
 import { EventoDeFala, RastreadorDeTurnos } from './live/turn-tracker.js';
 import { criarExecutorDeNorma } from './tools/norma.js';
 import { conferirCitacoes } from './knowledge/citacao.js';
@@ -1750,6 +1751,21 @@ export function createAssistantSession({ credentials, onUpdate, deps = {} } = {}
     async dirigirFerramenta(nome, args = {}) {
       const [r] = await criarDespachante().despachar([{ id: 'diagnostico', name: nome, args }]);
       return r?.response ?? null;
+    },
+
+    /**
+     * A PONTE para avaliar OUTRO modelo com o mesmo aperto de mão (frente "Avaliação de modelos
+     * abertos", 14/12/2026): o prompt e as funções exatamente como iriam no `setup` do modo texto,
+     * lidos do próprio `buildSetup`, e o quadro do diagrama como iria no começo do turno (o
+     * inteiro na primeira chamada, depois só o que mudou). Diagnóstico: não abre sessão.
+     */
+    ponte() {
+      const { setup } = buildSetup(promptDoPerfil(contextoAtual('texto')));
+      return {
+        systemInstruction: setup.systemInstruction.parts[0].text,
+        funcoes: setup.tools?.[0]?.functionDeclarations ?? [],
+        quadro: calcularDelta(),
+      };
     },
 
     /**

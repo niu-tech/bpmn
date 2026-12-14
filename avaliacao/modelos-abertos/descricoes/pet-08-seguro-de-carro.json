@@ -1,0 +1,19 @@
+{
+  "nome": "pet-08-seguro-de-carro",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-3.8. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-3.8), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O processo começa quando um cliente abre um sinistro enviando a documentação. O departamento de notificação da seguradora confere se os documentos estão completos e registra o sinistro. Depois, o departamento de análise pega o sinistro e confere a apólice. Em seguida, é feita uma avaliação. Se a avaliação for positiva, liga-se para uma oficina para autorizar o conserto e depois o pagamento é agendado, nessa ordem. Senão, o sinistro é recusado. Em qualquer caso, positivo ou negativo, uma carta é enviada ao cliente e o processo está concluído."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "fins": 1,
+    "decisoes": 1,
+    "tarefasMin": 6,
+    "tarefasMax": 11,
+    "raias": [
+      "notificação",
+      "análise"
+    ]
+  }
+}

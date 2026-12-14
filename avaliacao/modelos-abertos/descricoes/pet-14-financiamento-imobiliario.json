@@ -1,0 +1,13 @@
+{
+  "nome": "pet-14-financiamento-imobiliario",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-9.2. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-9.2), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O atendente envia uma proposta de financiamento ao cliente e espera a resposta. Se o cliente ligar ou escrever recusando o financiamento, os dados do caso são atualizados e o caso é arquivado antes do cancelamento. Se o cliente devolver a proposta preenchida com todos os documentos exigidos, o caso vai para a administração concluir. Se faltar algum documento exigido, gera-se uma mensagem ao cliente pedindo o que falta. Se não chegar resposta em 2 semanas, os dados do caso são atualizados antes de arquivar e cancelar."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 12
+  }
+}

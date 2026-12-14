@@ -1,0 +1,13 @@
+{
+  "nome": "pet-15-reembolso-de-despesas",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-9.5. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-9.5), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "Depois que o relatório de despesas chega, é preciso criar uma conta nova se o funcionário ainda não tiver uma. Então o relatório é analisado para aprovação automática. Valores abaixo de 200 reais são aprovados automaticamente; valores de 200 reais ou mais precisam da aprovação do supervisor. Se for recusado, o funcionário recebe um aviso de recusa por e-mail. Senão, o reembolso vai para a conta bancária do funcionário. Se o pedido não for concluído em 7 dias, o funcionário recebe um e-mail de aprovação em andamento. Se o pedido não terminar em 30 dias, o processo é interrompido, o funcionário recebe um e-mail de cancelamento e precisa reenviar o relatório."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 5,
+    "tarefasMax": 13
+  }
+}

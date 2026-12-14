@@ -1,0 +1,19 @@
+{
+  "nome": "pet-07-sinistro-de-carro",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-3.7. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-3.7), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O boletim de ocorrência do acidente de carro é buscado na base de boletins da polícia e posto numa pasta junto com a documentação do sinistro. Essa pasta vai para um analista de sinistros, que calcula uma estimativa inicial do sinistro. Depois, o analista cria um plano de ação a partir de um checklist que fica no sistema de gestão de documentos. Com base no plano de ação, um gerente de sinistros tenta negociar um acordo sobre a estimativa. O reclamante é informado do resultado, o que encerra o processo."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "fins": 1,
+    "decisoes": 0,
+    "tarefasMin": 4,
+    "tarefasMax": 8,
+    "raias": [
+      "analista",
+      "gerente"
+    ]
+  }
+}

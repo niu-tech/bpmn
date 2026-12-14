@@ -477,6 +477,24 @@ export async function dirigir({ url, passos = [], shot = null, espera = 2500, po
         saida.passos.push({ passo, valor: rc ?? null, erro: null });
         continue;
       }
+      /**
+       * PASSO DE NODE: uma função que recebe `avaliar(js)` e conversa com a página quantas vezes
+       * quiser. Existe pela ponte de modelos (14/12): o laço "pergunta ao modelo, roda a
+       * ferramenta na página, devolve o resultado" precisa dos dois lados no mesmo passo.
+       */
+      if (typeof passo === 'function') {
+        const avaliar = async (js) => {
+          const rv = await c.envia('Runtime.evaluate', { expression: `(async () => { ${js} })()`, awaitPromise: true, returnByValue: true });
+          if (rv.exceptionDetails) throw new Error(rv.exceptionDetails.exception?.description ?? rv.exceptionDetails.text);
+          return rv.result?.value ?? null;
+        };
+        let valor = null; let erro = null;
+        try { valor = await passo(avaliar); } catch (e) { erro = e?.message ?? String(e); }
+        const resultado = { passo: '(passo de node)', valor, erro };
+        saida.passos.push(resultado);
+        try { onPasso?.(resultado, saida.passos.length - 1); } catch { /* idem */ }
+        continue;
+      }
       const r = await c.envia('Runtime.evaluate', {
         expression: `(async () => { ${passo} })()`,
         awaitPromise: true,

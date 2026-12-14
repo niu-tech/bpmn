@@ -1,0 +1,14 @@
+{
+  "nome": "sint-16-matricula-pobre",
+  "fonte": "Escrita pelo Claude no jeito de falar de um aluno, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Descrição POBRE de aluno: sem nome de início nem de fim, a volta depois do e-mail fica implícita.",
+  "turnos": [
+    "Queria desenhar a matrícula aqui da faculdade. O aluno pede pelo site, aí a secretaria olha os documentos. Se faltar alguma coisa manda um e-mail pedindo. Se tá tudo certo gera o boleto, o aluno paga e aí confirma a matrícula."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "decisoes": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 7
+  }
+}

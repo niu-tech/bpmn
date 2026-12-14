@@ -1,0 +1,18 @@
+{
+  "nome": "sint-18-reembolso-com-nota",
+  "fonte": "Escrita pelo Claude no jeito de falar de um aluno, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Descrição média com uma decisão que pula um passo e um fim pela recusa.",
+  "turnos": [
+    "Preciso modelar o reembolso de despesa da empresa. O funcionário manda a nota fiscal pelo aplicativo. O financeiro confere a nota. Se o valor passar de 500 reais, o gestor tem que aprovar; se for até 500, já segue direto. Se o gestor reprovar, o funcionário é avisado e acabou. Aprovado, o financeiro paga no próximo dia 10."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 8,
+    "raias": [
+      "funcionário",
+      "financeiro",
+      "gestor"
+    ]
+  }
+}

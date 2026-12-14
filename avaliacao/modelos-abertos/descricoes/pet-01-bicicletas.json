@@ -1,0 +1,18 @@
+{
+  "nome": "pet-01-bicicletas",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-1.1. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-1.1), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "Uma pequena empresa fabrica bicicletas sob medida. Sempre que o departamento de vendas recebe um pedido, começa uma nova instância do processo. Um membro do departamento de vendas pode então recusar ou aceitar o pedido da bicicleta. No primeiro caso, o processo termina. No segundo, o estoque e o departamento de engenharia são avisados. O estoque processa na hora a lista de peças do pedido e confere a quantidade necessária de cada peça. Se a peça tem no estoque, ela é reservada. Se não tem, ela é encomendada ao fornecedor. Isso se repete para cada item da lista de peças. Enquanto isso, o departamento de engenharia prepara tudo para a montagem da bicicleta. Quando o estoque já reservou ou encomendou todos os itens da lista e a preparação terminou, o departamento de engenharia monta a bicicleta. Depois, o departamento de vendas envia a bicicleta ao cliente e encerra o processo."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 6,
+    "tarefasMax": 14,
+    "raias": [
+      "vendas",
+      "estoque",
+      "engenharia"
+    ]
+  }
+}

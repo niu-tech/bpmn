@@ -1,0 +1,13 @@
+{
+  "nome": "pet-04-processos-do-forum",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-3.2. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-3.2), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "Toda manhã, os processos que ainda não foram tratados precisam ser conferidos, para garantir que estão em ordem para a audiência do dia. Se faltar algum processo, começa-se uma busca; senão, os processos podem ser levados fisicamente ao lugar certo. Quando todos os processos estão prontos, eles são entregues ao assessor e, ao mesmo tempo, a pauta do juiz é distribuída às pessoas envolvidas. Depois, as audiências são realizadas."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 9
+  }
+}

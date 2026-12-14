@@ -1,0 +1,18 @@
+{
+  "nome": "pet-03-servico-de-quarto",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-1.3. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-1.3), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O Evanstonian é um hotel independente de alto padrão. Quando um hóspede liga para o serviço de quarto, a gerente do serviço de quarto anota o pedido. Ela então manda um tíquete do pedido para a cozinha, que começa a preparar a comida. Ela também passa um pedido para o sommelier, que busca o vinho na adega e prepara as outras bebidas alcoólicas. Oitenta por cento dos pedidos incluem vinho ou outra bebida alcoólica. Por fim, ela passa o pedido para o garçom. Enquanto a cozinha e o sommelier fazem a parte deles, o garçom arruma um carrinho (põe a toalha e separa os talheres). O garçom também cuida das bebidas sem álcool. Quando a comida, o vinho e o carrinho estão prontos, o garçom entrega tudo no quarto do hóspede. Depois de voltar para a central do serviço de quarto, o garçom lança a despesa na conta do hóspede. O garçom pode deixar a cobrança para depois se tiver outro pedido para preparar ou entregar."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 6,
+    "tarefasMax": 13,
+    "raias": [
+      "cozinha",
+      "sommelier",
+      "garçom"
+    ]
+  }
+}

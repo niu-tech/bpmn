@@ -1,0 +1,14 @@
+{
+  "nome": "pet-05-recomendacao-de-sinistro",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-3.3. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-3.3), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "Depois que um sinistro é registrado, um analista de sinistros o examina. O analista então escreve uma recomendação de acordo. Essa recomendação é conferida por um analista sênior, que pode marcar o sinistro como OK ou como não OK. Se o sinistro for marcado como não OK, ele volta para o analista e a recomendação é refeita. Se o sinistro estiver OK, o tratamento do sinistro segue adiante."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "decisoes": 1,
+    "tarefasMin": 3,
+    "tarefasMax": 7
+  }
+}

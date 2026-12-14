@@ -1,0 +1,17 @@
+{
+  "nome": "pet-13-leads",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-7.1. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-7.1), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "Primeiro, o gerente confere os leads em aberto. Depois, ele escolhe os cinco melhores. Então pede ao assistente de vendas para ligar para a pessoa de contato de cada lead. O assistente de vendas liga para cada cliente. Se alguém tiver interesse, ele manda um recado ao gerente, e o gerente então trata o lead. Senão, ele liga para o próximo cliente."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 8,
+    "raias": [
+      "gerente",
+      "assistente"
+    ]
+  }
+}

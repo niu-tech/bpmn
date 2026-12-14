@@ -1,0 +1,20 @@
+{
+  "nome": "sint-17-consulta-na-ubs",
+  "fonte": "Escrita pelo Claude no jeito de falar de um aluno, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Descrição média, com quatro papéis e duas decisões, num contexto brasileiro.",
+  "turnos": [
+    "Vou descrever o atendimento numa UBS. O paciente chega na recepção, e a recepcionista confere o cartão do SUS. Se a pessoa não tem cadastro, a recepção faz o cadastro antes. Depois a enfermagem faz a triagem. Se for caso de urgência, a enfermeira encaminha para a UPA e acaba ali. Se não for, a consulta é agendada com o médico, o médico atende e faz a receita, e no fim a farmácia da unidade entrega o remédio."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "decisoes": 2,
+    "tarefasMin": 5,
+    "tarefasMax": 9,
+    "raias": [
+      "recepção",
+      "enfermagem",
+      "médico",
+      "farmácia"
+    ]
+  }
+}

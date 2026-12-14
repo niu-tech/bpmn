@@ -1,0 +1,18 @@
+{
+  "nome": "pet-10-ferias",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-5.2. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-5.2), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "O processo de pedido de férias começa quando qualquer funcionário da empresa envia um pedido de férias. Depois que o pedido é registrado, ele chega ao supervisor imediato do funcionário. O supervisor precisa aprovar ou recusar o pedido. Se o pedido for recusado, ele volta ao funcionário, que pode ver os motivos da recusa. Se o pedido for aprovado, gera-se um aviso para o representante de Recursos Humanos, que precisa concluir os procedimentos de gestão."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "decisoes": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 8,
+    "raias": [
+      "supervisor",
+      "recursos humanos"
+    ]
+  }
+}

@@ -133,6 +133,69 @@ const TURNO = (texto, quadros = null) => `
     fala: ([...document.querySelectorAll('.bpmn-assist__msg')].filter((m) => !m.className.includes('tool')).at(-1)?.textContent ?? '').slice(0, 500),
   };`;
 
+/**
+ * A PONTE (frente "Avaliação de modelos abertos", 14/12/2026): o mesmo roteiro, o mesmo prompt e
+ * as mesmas ferramentas do modo texto, mas o modelo é OUTRO, atrás de um servidor compatível com a
+ * API da OpenAI (o `llama-server`, ou o Gemini pelo endpoint `/openai`). Cada chamada roda no site
+ * pelo `__bpmnAssist.ferramenta`, o despacho que a sessão usa; o juiz é o de sempre.
+ *
+ * `avaliar(js)` roda JS na página; `pedir(corpo)` devolve o JSON de `/chat/completions`. Os dois
+ * entram de fora para o autoteste conseguir dirigir o laço sem página e sem modelo.
+ *
+ * ponytail: sem retry e sem streaming. Erro do servidor encerra o roteiro e vai para o resultado.
+ */
+export async function conversarPelaPonte({ avaliar, pedir, turnos, teto = 40, extras = {} }) {
+  const ponte = await avaliar('return window.__bpmnAssist.ponte();');
+  const tools = ponte.funcoes.map((f) => ({ type: 'function', function: { name: f.name, description: f.description, parameters: f.parameters ?? { type: 'object', properties: {} } } }));
+  const msgs = [{ role: 'system', content: ponte.systemInstruction }];
+  const r = { voltas: 0, chamadas: [], falas: [], tokens: { entrada: 0, saida: 0 }, erro: null, ms: 0, msModelo: 0, msPagina: 0 };
+  const t0 = Date.now();
+  let seq = 0;
+  for (const [i, texto] of turnos.entries()) {
+    // O quadro vai DENTRO da pergunta, como no `ask` do produto (e template que exige papéis
+    // alternados, como o do Mistral, recusa duas mensagens seguidas do usuário).
+    const quadro = i === 0 ? ponte.quadro : (await avaliar('return window.__bpmnAssist.ponte();')).quadro;
+    msgs.push({ role: 'user', content: quadro ? `${quadro}\n\n${texto}` : texto });
+    for (let volta = 0; volta < teto; volta++) {
+      let j;
+      const tm = Date.now();
+      try { j = await pedir({ messages: msgs, tools, temperature: 0, max_tokens: 4096, ...extras }); }
+      catch (e) { r.erro = e?.message ?? String(e); break; }
+      finally { r.msModelo += Date.now() - tm; }
+      r.voltas++;
+      r.tokens.entrada += j.usage?.prompt_tokens ?? 0; r.tokens.saida += j.usage?.completion_tokens ?? 0;
+      const m = j.choices?.[0]?.message ?? {};
+      const texto = String(m.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      // Id que falta ou não tem 9 letras e números: o template do Mistral recusa a volta seguinte.
+      const calls = (m.tool_calls ?? []).map((c) => ({ ...c, id: /^[a-zA-Z0-9]{9}$/.test(c.id ?? '') ? c.id : `c${String(++seq).padStart(8, '0')}` }));
+      msgs.push({ role: 'assistant', content: texto, ...(calls.length ? { tool_calls: calls } : {}) });
+      if (texto) r.falas.push(texto);
+      if (!calls.length) break;
+      let entregou = false;
+      for (const c of calls) {
+        const nome = c.function?.name;
+        let args = null;
+        try { args = JSON.parse(c.function?.arguments || '{}'); } catch { /* fica null */ }
+        let resposta;
+        if (args === null || typeof args !== 'object') resposta = { ok: false, erro: 'argumentos_invalidos' };
+        else if (nome === 'entregar_resposta') { r.falas.push(String(args.texto ?? '')); resposta = { ok: true }; entregou = true; }
+        else {
+          const tp = Date.now();
+          resposta = await avaliar(`return await window.__bpmnAssist.ferramenta(${JSON.stringify(nome)}, ${JSON.stringify(args)});`);
+          r.msPagina += Date.now() - tp;
+        }
+        r.chamadas.push({ turno: i + 1, nome, ok: resposta?.ok !== false, erro: resposta?.erro ?? null });
+        msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(resposta ?? null) });
+      }
+      // A entrega fecha a vez, como no produto: o texto é a resposta ao aluno.
+      if (entregou) break;
+    }
+    if (r.erro) break;
+  }
+  r.ms = Date.now() - t0;
+  return r;
+}
+
 /** O desenho como o aluno o vê: caixas na TELA (ver `MEDIR_SOBREPOSICAO` da bateria), rótulos, texto e setas. */
 const COLHER = `
   const caixa = (n) => { if (!n) return null; const r = n.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
@@ -618,17 +681,65 @@ function autoteste() {
   console.log('autoteste ok: o juiz ve gateway sem resposta, enchimento, ponta solta e seta atravessando.');
 }
 
+/** A ponte dirigida por um modelo de mentira: chama duas ferramentas (uma com JSON quebrado) e entrega. */
+async function autotesteDaPonte() {
+  const ok = (cond, msg) => { if (!cond) { console.error(`autoteste da ponte FALHOU: ${msg}`); process.exit(1); } };
+  const naPagina = [];
+  const avaliar = async (js) => {
+    if (js.includes('ponte()')) return { systemInstruction: 'prompt', funcoes: [{ name: 'criar_sequencia', description: 'x', parameters: { type: 'object', properties: {} } }], quadro: 'CONTEXTO' };
+    naPagina.push(js); return { ok: true };
+  };
+  const roteiro = [
+    { tool_calls: [{ id: 'abc', function: { name: 'criar_sequencia', arguments: '{"passos":[]}' } }, { id: 'x', function: { name: 'criar_sequencia', arguments: '{quebrado' } }] },
+    { tool_calls: [{ function: { name: 'entregar_resposta', arguments: '{"texto":"Pronto: desenhei."}' } }] },
+  ];
+  const vistos = [];
+  const pedir = async (corpo) => { vistos.push(structuredClone(corpo.messages)); return { choices: [{ message: roteiro[vistos.length - 1] }], usage: { prompt_tokens: 10, completion_tokens: 5 } }; };
+  const r = await conversarPelaPonte({ avaliar, pedir, turnos: ['Desenhe a compra.'] });
+  ok(vistos[0][1].content === 'CONTEXTO\n\nDesenhe a compra.', 'o quadro nao foi junto da pergunta');
+  ok(naPagina.length === 1 && naPagina[0].includes('"criar_sequencia"'), 'a ferramenta nao rodou na pagina uma vez so');
+  ok(r.chamadas.map((c) => `${c.nome}:${c.ok}`).join() === 'criar_sequencia:true,criar_sequencia:false,entregar_resposta:true', `chamadas: ${JSON.stringify(r.chamadas)}`);
+  ok(vistos[1].filter((m) => m.role === 'tool').every((m) => /^[a-zA-Z0-9]{9}$/.test(m.tool_call_id)), 'id de chamada fora do formato de 9 caracteres');
+  ok(r.falas.join() === 'Pronto: desenhei.' && r.voltas === 2 && r.tokens.saida === 10, `falas/voltas/tokens: ${JSON.stringify(r)}`);
+  console.log('autoteste da ponte ok: quadro junto da pergunta, ferramenta na pagina, JSON quebrado contado, entrega fecha a vez.');
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (argv.includes('--autoteste')) { autoteste(); process.exit(0); }
+  if (argv.includes('--autoteste')) { autoteste(); await autotesteDaPonte(); process.exit(0); }
   const arquivo = argv.find((a) => a.endsWith('.json'));
   if (!arquivo) { console.error('uso: node tools/montar-por-descricao.mjs <roteiro.json> [--url <endereco>] [--ver]'); process.exit(2); }
   const roteiro = JSON.parse(readFileSync(arquivo, 'utf8'));
   const bpmn = arg('--arquivo');
-  const chave = bpmn ? null : chaveDoEnv();
-  if (!bpmn && !chave) { console.error('sem .env com GEMINI_API_KEY: esta prova precisa de sessao viva.'); process.exit(2); }
+  // A PONTE: `--modelo <url do /v1>` `--id <modelo no servidor>` [`--rotulo <pasta>`] [`--extras '<json>'`].
+  const ponteUrl = arg('--modelo');
+  const idModelo = arg('--id', 'local');
+  const doGoogle = /googleapis\.com/.test(ponteUrl ?? '');
+  const chave = bpmn || (ponteUrl && !doGoogle) ? null : chaveDoEnv();
+  if (!bpmn && !(ponteUrl && !doGoogle) && !chave) { console.error('sem .env com GEMINI_API_KEY: esta prova precisa de sessao viva.'); process.exit(2); }
   // 5.3: `--voz` fala o roteiro (WAVs de `tools/falas-do-roteiro.ps1`) em vez de digitar.
-  const voz = !bpmn && argv.includes('--voz');
-  const pasta = `artifacts/descricao/${roteiro.nome}${bpmn ? '-arquivo' : voz ? '-voz' : ''}`;
+  const voz = !bpmn && !ponteUrl && argv.includes('--voz');
+  const pasta = `artifacts/descricao/${roteiro.nome}${bpmn ? '-arquivo' : ponteUrl ? `-${arg('--rotulo', idModelo).replace(/[^\w.-]+/g, '_')}` : voz ? '-voz' : ''}`;
+  // Pensar desligado no llama-server (template do Qwen); o endpoint do Google recusa campo que não conhece.
+  const extras = JSON.parse(arg('--extras', doGoogle ? '{}' : '{"chat_template_kwargs":{"enable_thinking":false}}'));
+  // A cota gratuita do Gemini e' de 5 pedidos por minuto: o 429 "por minuto" espera o que o servidor
+  // manda e tenta de novo; a espera fica em `msCota`, fora do tempo do modelo. Cota do DIA para.
+  let msCota = 0;
+  const pedir = async (corpo) => {
+    for (let tentativa = 0; ; tentativa++) {
+      const t0 = Date.now();
+      const resp = await fetch(`${ponteUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(chave ? { authorization: `Bearer ${chave}` } : {}) },
+        body: JSON.stringify({ model: idModelo, ...corpo }),
+        signal: AbortSignal.timeout(15 * 60000),
+      });
+      const texto = await resp.text();
+      const espera = resp.status === 429 && !/PerDay/i.test(texto) && /retry in ([\d.]+)s/.exec(texto);
+      if (espera && tentativa < 10) { const ms = (Number(espera[1]) + 2) * 1000; await new Promise((r) => setTimeout(r, ms)); msCota += Date.now() - t0; continue; }
+      if (!resp.ok) throw new Error(`servidor ${resp.status}: ${(/"message":\s*"([^"]{0,300})/.exec(texto)?.[1] ?? texto.slice(0, 300))}`);
+      return JSON.parse(texto);
+    }
+  };
   const falas = voz ? roteiro.turnos.map((_, i) => {
     const wav = `artifacts/voz/${roteiro.nome}-${i + 1}.wav`;
     if (!existsSync(wav)) { console.error(`falta ${wav}: rode tools/falas-do-roteiro.ps1 ${arquivo}`); process.exit(2); }
@@ -638,6 +749,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 
   const r = await dirigir({
     url: arg('--url', 'http://127.0.0.1:8126/'),
+    porta: Number(arg('--porta', 0)) || undefined,
     espera: 5000,
     largura: 1600,
     altura: 1000,
@@ -647,6 +759,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     micSemCauda: true,
     shot: `${pasta}/tela.png`,
     passos: bpmn ? [RESTAURAR(readFileSync(bpmn, 'utf8')), COLHER]
+      : ponteUrl ? [(avaliar) => conversarPelaPonte({ avaliar, pedir, turnos: roteiro.turnos, extras }), COLHER]
       : [CONECTAR(chave, voz), ...roteiro.turnos.map((t, i) => TURNO(t, falas?.[i] ?? null)),
         // 5.3, decisão do dono (04/12): o nome que a voz ouve errado ("Claude" vira "Cloud") se
         // corrige NA CONVERSA, digitado, como faria quem vê o nome na tela; falado, sairia errado de novo.
@@ -655,6 +768,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   });
 
   const colhido = r.passos.at(-1)?.valor;
+  const conversa = ponteUrl ? (r.passos[0]?.valor ?? { erro: r.passos[0]?.erro ?? 'a ponte nao rodou' }) : null;
+  // A fala do modelo de fora nao passa pela conversa da pagina: entra aqui, para o "dito" e o "sugere".
+  if (conversa && colhido?.mensagens) colhido.mensagens.push(...(conversa.falas ?? []).map((text) => ({ role: 'model', text })));
   if (!colhido?.formas) { console.error(`a corrida nao chegou ao fim: ${r.passos.find((p) => p.erro)?.erro ?? r.excecoes[0] ?? 'sem desenho'}`); process.exit(2); }
   if (colhido.xml) writeFileSync(`${pasta}/diagrama.bpmn`, colhido.xml);
   if (colhido.svg) {
@@ -667,9 +783,14 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   writeFileSync(`${pasta}/colhido.json`, JSON.stringify(geometria));
   if (sessao) writeFileSync(`${pasta}/sessao.json`, JSON.stringify(sessao, null, 1));
   const juizo = julgar(colhido, roteiro.esperado);
-  const turnos = bpmn ? [] : r.passos.slice(1, -1).map((p, i) => ({ pedido: roteiro.turnos[i], ...(p.valor ?? { erro: p.erro }) }));
+  // O XML final reabre sem aviso? E' a "validade" da tabela de modelos; sem o bpmn-moddle, fica null.
+  const xmlValido = colhido.xml ? await import('bpmn-moddle').then(async ({ default: Moddle }) => {
+    try { const { warnings } = await new Moddle().fromXML(colhido.xml); return { ok: true, avisos: warnings.length }; } catch (e) { return { ok: false, erro: String(e.message).slice(0, 200) }; }
+  }).catch(() => null) : { ok: false, erro: 'sem xml' };
+  const turnos = bpmn || ponteUrl ? [] : r.passos.slice(1, -1).map((p, i) => ({ pedido: roteiro.turnos[i], ...(p.valor ?? { erro: p.erro }) }));
   writeFileSync(`${pasta}/resultado.json`, JSON.stringify({
-    quando: new Date().toISOString(), roteiro: arquivo, url: r.url, turnos, ...juizo,
+    quando: new Date().toISOString(), roteiro: arquivo, url: r.url, turnos, ...juizo, xmlValido,
+    ...(conversa ? { ponte: { servidor: new URL(ponteUrl).host, modelo: idModelo, extras, ...conversa, msCota } } : {}),
     nos: colhido.formas.map(({ id, tipo, nome }) => ({ id, tipo, nome })),
     ligacoes: colhido.setas.map(({ id, tipo, de, para, nome }) => ({ id, tipo, de, para, nome })),
     mensagens: colhido.mensagens, console: r.console, excecoes: r.excecoes,

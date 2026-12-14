@@ -1,0 +1,13 @@
+{
+  "nome": "pet-02-conserto-computador",
+  "fonte": "PET v1.1 (Bellan et al., 2022; licença MIT no card do Hugging Face), documento doc-1.2. Tradução para pt-BR feita pelo Claude, SÓ para avaliação: não serve para treinar modelo.",
+  "sobre": "Texto do corpus PET (doc-1.2), uma descrição escrita, já com papéis e decisões.",
+  "turnos": [
+    "Um cliente traz um computador com defeito, e o atendente confere o defeito e entrega um orçamento do conserto. Se o cliente achar o custo aceitável, o processo continua; senão, ele leva o computador para casa sem conserto. O conserto tem duas atividades, feitas em qualquer ordem. A primeira é conferir e consertar o hardware; a segunda confere e configura o software. Depois de cada uma delas, testa-se se o sistema funciona direito. Se aparecer um erro, faz-se de novo uma das atividades de conserto; senão, o conserto termina."
+  ],
+  "esperado": {
+    "inicios": 1,
+    "tarefasMin": 4,
+    "tarefasMax": 11
+  }
+}

@@ -219,6 +219,8 @@ export function mountAssistant({
      * Ver `session-manager.js::dirigirFerramenta`.
      */
     ferramenta: (nome, args) => session.dirigirFerramenta(nome, args),
+    /** O prompt, as funções e o quadro do modo texto, para a ponte de outro modelo. Ver `session-manager.js::ponte`. */
+    ponte: () => session.ponte(),
     definirContexto: (c) => session.definirContexto(c),
     /**
      * Seleciona um elemento como o clique do aluno selecionaria (mesmo `selection.select`).
