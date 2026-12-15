@@ -20,3 +20,11 @@ Rodar um modelo (servidor OpenAI-compatível já no ar):
 ```bash
 node tools/avaliar-modelos.mjs --modelo http://127.0.0.1:8090/v1 --id <alias> --rotulo <rotulo>
 ```
+
+A referência é o próprio Tutor, com a sessão ao vivo do Gemini e a chave do `.env` (a cota é a da
+sessão ao vivo, e não os 20 pedidos por dia do modelo de texto gratuito). O navegador da corrida
+sai mudo:
+
+```bash
+node tools/avaliar-modelos.mjs --ao-vivo --rotulo tutor --url https://niu-tech.github.io/bpmn/
+```

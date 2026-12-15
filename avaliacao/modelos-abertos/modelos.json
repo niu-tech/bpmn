@@ -1,4 +1,5 @@
 [
+  {"rotulo": "tutor", "nome": "Tutor BPMN com Gemini ao vivo (referência, não é aberto)", "onde": "o produto, sessão ao vivo com a chave do dono", "pesos": "—", "licenca": "proprietário", "unidades": 0},
   {"rotulo": "qwen4", "nome": "Qwen4-35B-A3B (MoE, 3B ativos)", "onde": "casa, RTX 5070 12 GB", "pesos": "UD-Q4_K_M", "licenca": "Apache-2.0", "unidades": 0},
   {"rotulo": "ministral3-14b", "nome": "Ministral 3 14B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": 0.82},
   {"rotulo": "mistral-small3.2-24b", "nome": "Mistral Small 3.2 24B", "onde": "Colab L4", "pesos": "Q4_K_M", "licenca": "Apache-2.0", "unidades": 0.47},

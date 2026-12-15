@@ -987,3 +987,7 @@ guardado em lugar nenhum"*.
   conta participante nem raia, e participante sem nenhuma tarefa dentro não é defeito. Evidência:
   `artifacts/descricao/pet-08-seguro-de-carro-qwen3.8-27b/diagrama.png`. Dos 8 desenhos que o juiz
   deu como certos na rodada, foi o único errado à vista. **Aberto.**
+- **O juiz aceita decisão com duas saídas de mesmo rótulo** (mesma rodada, 14/12): no `pet-13-leads`
+  do Tutor ao vivo, "Cliente tem interesse?" tem dois "Não" (um volta, outro termina) e um "Sim", e
+  o juiz deu zero defeito de estrutura. Evidência:
+  `artifacts/descricao/pet-13-leads-tutor/diagrama.png`. **Aberto.**

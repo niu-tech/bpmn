@@ -722,7 +722,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!bpmn && !(ponteUrl && !doGoogle) && !chave) { console.error('sem .env com GEMINI_API_KEY: esta prova precisa de sessao viva.'); process.exit(2); }
   // 5.3: `--voz` fala o roteiro (WAVs de `tools/falas-do-roteiro.ps1`) em vez de digitar.
   const voz = !bpmn && !ponteUrl && argv.includes('--voz');
-  const pasta = `artifacts/descricao/${roteiro.nome}${bpmn ? '-arquivo' : ponteUrl ? `-${arg('--rotulo', idModelo).replace(/[^\w.-]+/g, '_')}` : voz ? '-voz' : ''}`;
+  const pasta = `artifacts/descricao/${roteiro.nome}${bpmn ? '-arquivo' : ponteUrl || arg('--rotulo') ? `-${arg('--rotulo', idModelo).replace(/[^\w.-]+/g, '_')}` : voz ? '-voz' : ''}`;
   // Pensar desligado no llama-server (template do Qwen); o endpoint do Google recusa campo que não conhece.
   const extras = JSON.parse(arg('--extras', doGoogle ? '{}' : '{"chat_template_kwargs":{"enable_thinking":false}}'));
   // A cota gratuita do Gemini e' de 5 pedidos por minuto: o 429 "por minuto" e o 503 esperam o que o

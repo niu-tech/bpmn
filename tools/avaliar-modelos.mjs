@@ -31,10 +31,10 @@ if (argv.includes('--tabela')) {
     const rs = roteiros.map((f) => saidaDe(f, m.rotulo)).filter(existsSync).map((p) => JSON.parse(readFileSync(p, 'utf8')));
     if (!rs.length) continue;
     const ok = rs.filter((r) => !r.ponte?.erro);
-    const chamadas = ok.flatMap((r) => r.ponte.chamadas.filter((c) => c.nome !== 'entregar_resposta'));
+    const chamadas = ok.flatMap((r) => (r.ponte?.chamadas ?? []).filter((c) => c.nome !== 'entregar_resposta'));
     const est = (r) => r.defeitos.filter((d) => !LEITURA.has(d.tipo)).length;
-    const seg = ok.map((r) => (r.ponte.ms - (r.ponte.msCota ?? 0)) / 1000).sort((a, b) => a - b);
-    const msModelo = ok.reduce((t, r) => t + r.ponte.msModelo - (r.ponte.msCota ?? 0), 0);
+    const seg = ok.filter((r) => r.ponte).map((r) => (r.ponte.ms - (r.ponte.msCota ?? 0)) / 1000).sort((a, b) => a - b);
+    const msModelo = ok.reduce((t, r) => t + (r.ponte ? r.ponte.msModelo - (r.ponte.msCota ?? 0) : 0), 0);
     const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
     linhas.push({
       ...m,
@@ -52,14 +52,14 @@ if (argv.includes('--tabela')) {
       estruturaMedia: +(ok.reduce((t, r) => t + est(r), 0) / (ok.length || 1)).toFixed(1),
       leituraMedia: +(ok.reduce((t, r) => t + r.defeitos.length - est(r), 0) / (ok.length || 1)).toFixed(1),
       segundosMediana: seg.length ? Math.round(seg[Math.floor(seg.length / 2)]) : null,
-      tokS: msModelo ? +(ok.reduce((t, r) => t + r.ponte.tokens.saida, 0) / (msModelo / 1000)).toFixed(1) : null,
+      tokS: msModelo ? +(ok.reduce((t, r) => t + (r.ponte?.tokens.saida ?? 0), 0) / (msModelo / 1000)).toFixed(1) : null,
       erros: rs.filter((r) => r.ponte?.erro).map((r) => `${r.roteiro.split('/').pop()}: ${r.ponte.erro.slice(0, 80)}`),
     });
   }
   writeFileSync(`${PASTA}/resultado.json`, JSON.stringify({ quando: new Date().toISOString(), roteiros: roteiros.length, linhas }, null, 2));
   const cab = '| Modelo | Onde | Descrições | Quebradas | Não desenhou | Chamadas ok | XML reabre | Sem defeito de estrutura | Defeitos de estrutura (média) | Defeitos de leitura (média) | Sem defeito nenhum | s por descrição (mediana) | tok/s | Unidades |';
   const md = [cab, `|${cab.split('|').slice(1, -1).map(() => '---').join('|')}|`,
-    ...linhas.map((l) => `| ${l.nome} | ${l.onde} | ${l.descricoes} | ${l.quebradas} | ${l.naoDesenhou} | ${l.chamadasOk}% | ${l.xmlReabre}% | **${l.semDefeitoDeEstrutura}%** | ${l.estruturaMedia} | ${l.leituraMedia} | ${l.semDefeito}% | ${l.segundosMediana} | ${l.tokS ?? '—'} | ${l.unidades ?? '—'} |`)];
+    ...linhas.map((l) => `| ${l.nome} | ${l.onde} | ${l.descricoes} | ${l.quebradas} | ${l.naoDesenhou} | ${l.chamadasOk ?? '—'}${l.chamadasOk == null ? '' : '%'} | ${l.xmlReabre}% | **${l.semDefeitoDeEstrutura}%** | ${l.estruturaMedia} | ${l.leituraMedia} | ${l.semDefeito}% | ${l.segundosMediana ?? '—'} | ${l.tokS ?? '—'} | ${l.unidades ?? '—'} |`)];
   // Descrição × modelo: os defeitos de estrutura de cada corrida (— = não rodou; ! = erro do servidor).
   const comLinha = meta.filter((m) => linhas.some((l) => l.rotulo === m.rotulo));
   const celula = (f, rot) => { const p = saidaDe(f, rot); if (!existsSync(p)) return '—'; const r = JSON.parse(readFileSync(p, 'utf8')); return r.ponte?.erro ? '!' : String(r.defeitos.filter((d) => !LEITURA.has(d.tipo)).length); };
@@ -72,7 +72,9 @@ if (argv.includes('--tabela')) {
 }
 
 const modelo = arg('--modelo'); const id = arg('--id'); const rotulo = arg('--rotulo', id);
-if (!modelo || !id) { console.error('uso: --modelo <url do /v1> --id <modelo> [--rotulo <r>] [--paralelo N]'); process.exit(2); }
+// `--ao-vivo`: o proprio Tutor, com a sessao ao vivo do Gemini e a chave do .env (a referencia do produto).
+const aoVivo = argv.includes('--ao-vivo');
+if (!aoVivo && (!modelo || !id)) { console.error('uso: --modelo <url do /v1> --id <modelo> [--rotulo <r>] [--paralelo N] | --ao-vivo --rotulo <r>'); process.exit(2); }
 // Refaz o que nao existe e o que parou em erro de PASSAGEM (cota, servidor cheio, queda). O erro que
 // o modelo causou (JSON que o servidor nao le, contexto estourado) fica: e' resultado, nao acidente.
 const PASSAGEM = /servidor (429|502|503|504)|fetch failed|ECONNRE|a ponte nao rodou/;
@@ -81,14 +83,17 @@ const fila = roteiros.filter((f) => argv.includes('--refazer') || !feito(f));
 const paralelo = Number(arg('--paralelo', 1));
 console.log(`${rotulo}: ${fila.length} de ${roteiros.length} descrições a rodar, ${paralelo} por vez`);
 
+// O navegador da corrida sai MUDO: o Tutor fala em voz alta na sessao ao vivo, e o som ia para o
+// alto-falante do dono durante a rodada (pedido de 14/12). Mudo so' na saida: a sessao recebe o audio igual.
+const MUDO = { ...process.env, BPMN_BROWSER_FLAGS: `${process.env.BPMN_BROWSER_FLAGS ?? ''} --mute-audio`.trim() };
 let proxima = 0;
 async function trabalhador(i) {
   while (proxima < fila.length) {
     const f = fila[proxima++];
-    const args = ['tools/montar-por-descricao.mjs', `${PASTA}/descricoes/${f}`, '--modelo', modelo, '--id', id, '--rotulo', rotulo, '--porta', String(Number(arg('--porta', 9333)) + i)];
+    const args = ['tools/montar-por-descricao.mjs', `${PASTA}/descricoes/${f}`, ...(aoVivo ? [] : ['--modelo', modelo, '--id', id]), '--rotulo', rotulo, '--porta', String(Number(arg('--porta', 9333)) + i)];
     for (const n of ['--extras', '--url']) if (arg(n)) args.push(n, arg(n));
     const t0 = Date.now();
-    const fim = await new Promise((ok) => { const p = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] }); let saida = ''; p.stdout.on('data', (d) => { saida += d; }); p.stderr.on('data', (d) => { saida += d; }); p.on('close', (code) => ok({ code, saida })); });
+    const fim = await new Promise((ok) => { const p = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: MUDO }); let saida = ''; p.stdout.on('data', (d) => { saida += d; }); p.stderr.on('data', (d) => { saida += d; }); p.on('close', (code) => ok({ code, saida })); });
     const linha = /(\d+) defeito\(s\)/.exec(fim.saida)?.[0] ?? `sem resultado (${fim.saida.trim().split('\n').at(-1)?.slice(0, 160)})`;
     console.log(`[${rotulo}] ${f}: ${linha} em ${Math.round((Date.now() - t0) / 1000)} s`);
   }
